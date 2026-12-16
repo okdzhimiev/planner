@@ -1,0 +1,43 @@
+# Project Planner
+Drag-and-drop Gantt chart in a single HTML file.
+- Single Page Application.
+- No 3rd party deps, no building, no web server.
+- Private. Your projects are not sent anywhere - they stay in your browser.
+- One can simply open index.html as a file in a browser.
+
+![Screenshot](screenshot.png)
+
+## Features
+- **Create a task:** drag across empty space, double-click, or use **+ Task**.
+- **Move, reorder, resize:** drag a bar sideways, up or down, or by its edges.
+- **Connect tasks:** drag from the dot at a bar's end to another bar. Connections that would make a loop are refused.
+- **Remove a connection:** click the arrow, then its ✕ or press Delete.
+- **Edit:** click a bar to change its name, dates, person, % done, color and dependencies.
+- **Push dependent tasks:** when a task slips, the tasks that depend on it move too. With this off, conflicts show as red dashed arrows.
+- **Skip weekends:** durations count Monday to Friday only.
+- **Several projects**, undo and redo, and zoom by days, weeks or months.
+- **Keyboard**, with a task selected: ← → moves it, Shift+← → changes its length, Delete removes it. Ctrl+Z / Ctrl+Shift+Z undo and redo.
+
+## Saving
+Projects are saved in the browser's local storage, so clearing the site data deletes them. Use **Save CSV** for backups or to move a project to another computer.
+
+## CSV
+**Open CSV**, or dropping a file on the page, loads it as a new project. Only the `Task` column is required:
+
+```csv
+ID,Task,Start,End,Days,Who,Done %,Color,Depends on
+1,Plan,2026-12-14,2026-12-16,3,Anna,100,purple,
+2,Design,2026-12-17,2026-12-23,5,Ben,40,blue,1
+3,Build,2026-12-24,2027-01-01,7,Chris,0,green,1 2
+```
+
+- `End` is the last day of the task. Give either `End` or `Days`; if both are there, `Days` is used.
+- `Depends on` lists IDs separated by spaces, or task names separated by semicolons.
+- Dates like `12/14/2026` are read month first.
+- Colors: blue, green, red, amber, purple, gray.
+
+## License
+Copyright (C) 2026 Oleg Dzhimiev
+
+Licensed under the [GNU Affero General Public License v3.0](LICENSE) or later (AGPL-3.0-or-later).
+You may use, modify and share it. If you distribute it or run a modified version as a website, you must release your source under the same license.

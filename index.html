@@ -1,0 +1,1080 @@
+<!DOCTYPE html>
+<!-- Project Planner. Copyright (C) 2026 Oleg Dzhimiev
+     SPDX-License-Identifier: AGPL-3.0-or-later (see LICENSE) -->
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23f3f4f6'/><rect x='4' y='6' width='14' height='5' rx='2' fill='%2360a5fa'/><rect x='10' y='14' width='14' height='5' rx='2' fill='%2310b981'/><rect x='18' y='22' width='10' height='5' rx='2' fill='%23f87171'/></svg>">
+  <title>Project Planner: Gantt Chart</title>
+  <meta name="description" content="Drag-and-drop Gantt chart in a single HTML file. Task dependencies, CSV import/export, no server, no sign-up.">
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    :root { --list: 330px; --row: 36px; --head: 48px; }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #fafafa;
+      color: #111;
+      line-height: 1.5;
+      height: 100vh;
+      height: 100dvh;
+      padding: 0.75rem 1.25rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.6rem;
+    }
+    button, select, input { font: inherit; font-size: 0.9rem; color: #111827; }
+    button, select {
+      background: white;
+      border: 1px solid #d1d5db;
+      border-radius: 4px;
+      padding: 0.2rem 0.6rem;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    button:hover:enabled, select:hover { border-color: #3b82f6; }
+    button:disabled { opacity: 0.45; cursor: default; }
+    button.main { color: #1d4ed8; background: #dbeafe; border-color: #93c5fd; }
+    button.main:hover { background: #bfdbfe; }
+    :focus-visible { outline: 2px solid #3b82f6; outline-offset: 1px; }
+
+    .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.5rem; }
+    .bar .gap { flex: 1; }
+    .bar label { font-size: 0.9rem; color: #374151; white-space: nowrap; cursor: pointer; }
+    .bar label input { vertical-align: -1px; }
+    #projName {
+      font-size: 1.6rem;
+      font-weight: 700;
+      border: 1px solid transparent;
+      border-radius: 6px;
+      background: none;
+      padding: 0 0.3rem;
+      margin-left: -0.35rem;
+      min-width: 0;
+      width: 24rem;
+      max-width: 100%;
+      text-overflow: ellipsis;
+    }
+    #projName:hover { border-color: #d1d5db; }
+    #projSel { max-width: 14rem; }
+    .seg { display: inline-flex; }
+    .seg button { border-radius: 0; margin-left: -1px; }
+    .seg button:first-child { border-radius: 4px 0 0 4px; margin-left: 0; }
+    .seg button:last-child { border-radius: 0 4px 4px 0; }
+    .seg button[aria-pressed="true"] { background: #e5e7eb; font-weight: 600; }
+
+    /* One scroller: the header sticks to the top, the task list to the left */
+    #scroller {
+      flex: 1;
+      min-height: 0;
+      overflow: auto;
+      display: grid;
+      grid-template-columns: var(--list) max-content;
+      grid-template-rows: var(--head) max-content;
+      align-content: start;
+      background: white;
+      border: 1px solid #e5e7eb;
+      border-radius: 2px;
+      box-shadow: 0 1px 6px rgba(0,0,0,0.08);
+    }
+    #corner, #list { position: sticky; left: 0; background: white; border-right: 1px solid #d1d5db; }
+    #corner { top: 0; z-index: 4; background: #e5e7eb; }
+    #headWrap { position: sticky; top: 0; z-index: 2; background: #e5e7eb; }
+    #list { z-index: 3; }
+    svg { display: block; user-select: none; -webkit-user-select: none; }
+    svg text { font-family: inherit; }
+
+    .lrow, #corner {
+      display: grid;
+      grid-template-columns: 1.4rem minmax(0, 1fr) 4rem 3.6rem 1.9rem;
+      align-items: center;
+      gap: 0.25rem;
+      padding: 0 0.3rem;
+    }
+    #corner { font-size: 0.85rem; color: #374151; align-items: end; padding-bottom: 0.2rem; }
+    .lrow { height: var(--row); border-bottom: 1px solid #f0f0f0; }
+    .lrow.sel { background: #eff6ff; }
+    .lrow.dragging { background: #dbeafe; }
+    .lrow .grip { color: #9ca3af; cursor: grab; text-align: center; touch-action: none; user-select: none; -webkit-user-select: none; }
+    .lrow .start { font-size: 0.85rem; color: #4b5563; white-space: nowrap; }
+    .lrow input { border: 1px solid transparent; border-radius: 4px; background: none; padding: 0.1rem 0.3rem; width: 100%; min-width: 0; text-overflow: ellipsis; }
+    .lrow input:hover { border-color: #d1d5db; }
+    .lrow button { border: none; background: none; color: #6b7280; padding: 0.1rem 0.3rem; }
+    .lrow button:hover { color: #111827; }
+
+    #body { cursor: crosshair; }
+    .task { cursor: grab; }
+    .task * { touch-action: none; } /* on the shapes: it is not inherited from the group */
+    .task .edge { cursor: ew-resize; }
+    .task .dot { cursor: crosshair; opacity: 0; }
+    .task:hover .dot, .task.sel .dot { opacity: 1; }
+    body.busy .task:not(.sel) .dot { opacity: 0; }
+    body.linking .task .dot { opacity: 1; }
+    @media (hover: none) { .task .dot { opacity: 1; } }
+    .link { cursor: pointer; }
+    .link .line { fill: none; stroke: #6b7280; stroke-width: 1.5; }
+    .link .tip { fill: #6b7280; }
+    .link.bad .line { stroke: #dc2626; stroke-dasharray: 4 3; }
+    .link.bad .tip { fill: #dc2626; }
+    .link:hover .line, .link.sel .line { stroke: #2563eb; stroke-width: 2.5; }
+    .link:hover .tip, .link.sel .tip { fill: #2563eb; }
+    .link .hit { fill: none; stroke: transparent; stroke-width: 12; pointer-events: stroke; }
+    #unlink { cursor: pointer; }
+
+    #hint { font-size: 0.85rem; color: #4b5563; }
+
+    #pop {
+      position: fixed;
+      z-index: 10;
+      width: 310px;
+      max-width: calc(100vw - 16px);
+      max-height: calc(100vh - 16px);
+      overflow: auto;
+      background: white;
+      border: 1px solid #d1d5db;
+      border-radius: 6px;
+      box-shadow: 0 6px 24px rgba(0,0,0,0.18);
+      padding: 0.75rem;
+      display: grid;
+      grid-template-columns: 5rem minmax(0, 1fr);
+      gap: 0.45rem 0.5rem;
+      align-items: center;
+      font-size: 0.9rem;
+    }
+    #pop[hidden] { display: none; }
+    #pop .full { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 0.5rem; }
+    #pop input:not([type="range"]), #pop select { width: 100%; border: 1px solid #d1d5db; border-radius: 6px; padding: 0.25rem 0.45rem; background: white; }
+    #pop .prog { display: flex; align-items: center; gap: 0.5rem; }
+    #pop .prog input { flex: 1; min-width: 0; }
+    #pop .prog output { width: 2.7rem; text-align: right; font-variant-numeric: tabular-nums; }
+    #pop .top { align-self: start; padding-top: 0.2rem; }
+    #pColors { display: flex; gap: 0.35rem; }
+    #pColors button { width: 1.6rem; height: 1.6rem; padding: 0; border-radius: 50%; }
+    #pColors button[aria-pressed="true"] { box-shadow: 0 0 0 2px white, 0 0 0 4px #374151; }
+    #pDeps { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+    #pDeps .chip { display: inline-flex; max-width: 100%; align-items: center; background: #f3f4f6; border-radius: 4px; padding-left: 0.4rem; }
+    #pDeps .chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #pDeps .chip button { border: none; background: none; color: #6b7280; padding: 0.1rem 0.4rem; }
+    #pDel { color: #b91c1c; }
+
+    #toast {
+      position: fixed;
+      left: 50%;
+      bottom: 1.5rem;
+      transform: translateX(-50%);
+      z-index: 20;
+      max-width: calc(100vw - 2rem);
+      background: #1f2937;
+      color: white;
+      border-radius: 6px;
+      padding: 0.5rem 0.9rem;
+      font-size: 0.9rem;
+      display: flex;
+      align-items: center;
+      gap: 0.8rem;
+    }
+    #toast[hidden] { display: none; }
+    #toast button { background: none; border: none; color: #93c5fd; padding: 0; font-weight: 600; }
+    body.dropping #scroller { outline: 3px dashed #3b82f6; outline-offset: -3px; }
+
+    @media (max-width: 700px) {
+      :root { --list: 140px; }
+      body { padding: 0.5rem; }
+      .lrow, #corner { grid-template-columns: 1.1rem minmax(0, 1fr) 1.6rem; }
+      .lrow .start, .lrow .days, #corner .wide, #hint { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="bar">
+    <input id="projName" aria-label="Project name" spellcheck="false">
+    <span class="gap"></span>
+    <select id="projSel" aria-label="Switch project"></select>
+    <button id="projNew">New project</button>
+    <button id="projDel">Delete project</button>
+  </div>
+  <div class="bar">
+    <button id="add" class="main">+ Task</button>
+    <button id="undo" title="Ctrl+Z">Undo</button>
+    <button id="redo" title="Ctrl+Shift+Z">Redo</button>
+    <label title="A task never starts before the tasks it depends on finish; later tasks are pushed"><input type="checkbox" id="auto"> Push dependent tasks</label>
+    <label title="Durations count Monday to Friday only"><input type="checkbox" id="skip"> Skip weekends</label>
+    <span class="gap"></span>
+    <button id="today">Today</button>
+    <span class="seg" id="zoom" role="group" aria-label="Zoom">
+      <button data-z="day">Days</button><button data-z="week">Weeks</button><button data-z="month">Months</button>
+    </span>
+    <button id="csvOut">Save CSV</button>
+    <button id="csvIn">Open CSV</button>
+    <input type="file" id="file" accept=".csv,.tsv,.txt,text/csv" hidden>
+  </div>
+
+  <div id="scroller">
+    <div id="corner"><span></span><span>Task</span><span class="wide">Start</span><span class="wide">Days</span><span></span></div>
+    <div id="headWrap"><svg id="head"></svg></div>
+    <div id="list"></div>
+    <svg id="body"><g id="grid"></g><g id="marks"></g></svg>
+  </div>
+  <div id="hint">Drag on the empty calendar to create a task. Drag a bar to move it, its edges to resize, and the dots at its ends to connect it to another task. Click a bar to edit it, or an arrow to remove it.</div>
+
+  <div id="pop" role="dialog" aria-label="Edit task" hidden>
+    <label for="pName">Task</label><input id="pName">
+    <label for="pStart">Start</label><input id="pStart" type="date" min="2000-01-01" max="2099-12-31">
+    <label for="pEnd">Last day</label><input id="pEnd" type="date" min="2000-01-01" max="2099-12-31">
+    <label for="pDays">Days</label><input id="pDays" type="number" min="1" max="3650">
+    <label for="pWho">Who</label><input id="pWho" list="people"><datalist id="people"></datalist>
+    <label for="pProg">Done</label><div class="prog"><input id="pProg" type="range" min="0" max="100" step="5"><output id="pProgOut"></output></div>
+    <span>Color</span><div id="pColors"></div>
+    <span class="top">Depends on</span><div id="pDeps"></div>
+    <div class="full"><button id="pDel">Delete task</button><button id="pClose">Close</button></div>
+  </div>
+  <div id="toast" role="status" hidden><span></span><button>Undo</button></div>
+
+  <script type="module">
+    const $ = (id) => document.getElementById(id);
+    const ROW = 36, HEAD = 48, BAR = 31, EDGE = 8, DOT = 9; // BAR: the row less its 1px line and 2px margins
+    const ZOOM = { day: 34, week: 14, month: 4 }; // px per day
+    const MAX_DAYS = 3650;
+    // [left to do, done, outline]
+    const COLORS = {
+      blue: ['#dbeafe', '#93c5fd', '#3b82f6'],
+      green: ['#d1fae5', '#6ee7b7', '#10b981'],
+      red: ['#fee2e2', '#fca5a5', '#ef4444'],
+      amber: ['#fef3c7', '#fcd34d', '#d97706'],
+      purple: ['#ede9fe', '#c4b5fd', '#8b5cf6'],
+      gray: ['#f3f4f6', '#d1d5db', '#6b7280'],
+    };
+    const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+    // ---------- Dates: whole days since 1970-01-01, so there are no time zones or DST ----------
+    const dayNum = (y, m, d) => Date.UTC(y, m, d) / 864e5;
+    const parts = (n) => { const d = new Date(n * 864e5); return { y: d.getUTCFullYear(), m: d.getUTCMonth(), d: d.getUTCDate() }; };
+    const weekday = (n) => (((n + 4) % 7) + 7) % 7; // 0 = Sunday
+    const isWeekend = (n) => weekday(n) % 6 === 0;
+    const monday = (n) => n - (weekday(n) + 6) % 7;
+    const iso = (n) => new Date(n * 864e5).toISOString().slice(0, 10);
+    const short = (n) => { const p = parts(n); return `${MON[p.m]} ${p.d}`; };
+    const today = () => { const d = new Date(); return dayNum(d.getFullYear(), d.getMonth(), d.getDate()); };
+    function makeDay(y, m, d) {
+      const n = dayNum(y, m - 1, d), p = parts(n);
+      return y >= 2000 && y <= 2099 && p.m === m - 1 && p.d === d ? n : null; // null also for e.g. Feb 31
+    }
+    function parseDay(s) {
+      s = (s || '').trim();
+      let m;
+      if ((m = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[T ].*)?$/))) return makeDay(+m[1], +m[2], +m[3]);
+      if ((m = s.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/))) return makeDay(+m[3], +m[2], +m[1]);
+      // Spreadsheets like to rewrite dates: month first, unless that can't be a month
+      if ((m = s.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/))) return +m[1] > 12 ? makeDay(+m[3], +m[2], +m[1]) : makeDay(+m[3], +m[1], +m[2]);
+      return null;
+    }
+
+    // ---------- State ----------
+    const KEY = 'gantt', ZKEY = 'gantt-zoom';
+    const uid = () => Math.random().toString(36).slice(2, 10);
+    const clone = (o) => JSON.parse(JSON.stringify(o));
+    const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+    const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+    const newProject = (name) => ({ id: uid(), name, auto: true, skip: true, tasks: [] });
+
+    function demo() {
+      const p = newProject('Website launch');
+      const s = monday(today());
+      const add = (name, off, days, color, who, progress, deps) => {
+        const t = { id: uid(), name, start: s + off, days, color, who, progress, deps: deps.map((d) => d.id) };
+        p.tasks.push(t);
+        return t;
+      };
+      const plan = add('Plan', 0, 3, 'purple', 'Anna', 100, []);
+      const design = add('Design', 3, 5, 'blue', 'Ben', 40, [plan]);
+      const copy = add('Write copy', 3, 4, 'amber', 'Anna', 20, [plan]);
+      const build = add('Build pages', 10, 7, 'green', 'Chris', 0, [design]);
+      const test = add('Test', 21, 3, 'red', 'Ben', 0, [build, copy]);
+      add('Launch', 24, 1, 'gray', '', 0, [test]);
+      normalize(p);
+      return p;
+    }
+
+    function load() {
+      try {
+        const s = JSON.parse(localStorage.getItem(KEY));
+        if (s && Array.isArray(s.projects) && s.projects.length) return s;
+      } catch { /* unreadable or blocked storage: start fresh */ }
+      const p = demo();
+      return { cur: p.id, projects: [p] };
+    }
+
+    let store, saved, P;
+    let undoStack = [], redoStack = [];
+    let selTask = null, selLink = null; // a task id; { from, to }
+    let zoom = 'day';
+    let v0 = null, v1 = null; // first and last (exclusive) day drawn
+    let drag = null;
+    let storageOk = true;
+
+    const px = () => ZOOM[zoom];
+    const X = (day) => (day - v0) * px();
+    const byId = (id) => P.tasks.find((t) => t.id === id);
+
+    function useStore(s) {
+      store = s;
+      P = store.projects.find((p) => p.id === store.cur) || store.projects[0];
+      store.cur = P.id;
+    }
+    function persist() {
+      saved = JSON.stringify(store);
+      try {
+        localStorage.setItem(KEY, saved);
+        storageOk = true;
+      } catch {
+        if (storageOk) toast('The browser is not letting this page save. Use Save CSV to keep your work.');
+        storageOk = false;
+      }
+    }
+    // Every finished edit ends here: one undo step
+    function commit() {
+      if (JSON.stringify(store) === saved) return;
+      undoStack.push(saved);
+      if (undoStack.length > 200) undoStack.shift();
+      redoStack = [];
+      persist();
+    }
+    function timeTravel(from, to) {
+      if (!from.length || drag) return;
+      to.push(saved);
+      const before = P.id;
+      useStore(JSON.parse(from.pop()));
+      persist();
+      if (selTask && !byId(selTask)) closePop();
+      selLink = null;
+      $('toast').hidden = true;
+      if (P.id !== before) openView(); else render();
+    }
+
+    // ---------- Scheduling ----------
+    const isOff = (n, p = P) => p.skip && isWeekend(n);
+    function snap(n, p = P) { while (isOff(n, p)) n++; return n; }
+    // Exclusive end: the day after the last day worked
+    function endOf(t, p = P) {
+      let n = t.start, left = t.days;
+      while (true) { if (!isOff(n, p) && --left <= 0) return n + 1; n++; }
+    }
+    function countDays(a, b, p = P) { let c = 0; for (let n = a; n < b; n++) if (!isOff(n, p)) c++; return c; }
+
+    // Starts land on working days and, when pushing is on, after everything the task depends on
+    function normalize(p = P) {
+      const map = new Map(p.tasks.map((t) => [t.id, t])), done = new Set();
+      const visit = (t) => {
+        if (done.has(t.id)) return;
+        done.add(t.id);
+        for (const id of t.deps) {
+          const d = map.get(id);
+          visit(d);
+          if (p.auto) t.start = Math.max(t.start, endOf(d, p));
+        }
+        t.start = snap(t.start, p);
+      };
+      p.tasks.forEach(visit);
+    }
+    function dependsOn(a, b, tasks = P.tasks) { // does a wait for b, directly or not?
+      const map = new Map(tasks.map((t) => [t.id, t])), seen = new Set(), todo = [a];
+      while (todo.length) {
+        const id = todo.pop();
+        if (id === b) return true;
+        if (seen.has(id)) continue;
+        seen.add(id);
+        todo.push(...map.get(id).deps);
+      }
+      return false;
+    }
+    function linkProblem(from, to) {
+      if (from === to) return 'A task cannot depend on itself';
+      if (byId(to).deps.includes(from)) return 'These tasks are already connected';
+      if (dependsOn(from, to)) return 'That would make a loop: each task would wait for the other';
+      return null;
+    }
+
+    // ---------- Drawing ----------
+    function computeRange(reset) {
+      const now = today();
+      const a = Math.min(now, ...P.tasks.map((t) => t.start));
+      const b = Math.max(now, ...P.tasks.map((t) => endOf(t)));
+      const n0 = monday(a - Math.max(14, Math.ceil(400 / px())));
+      const n1 = Math.max(b + Math.ceil(1200 / px()), n0 + Math.ceil($('scroller').clientWidth / px()) + 7);
+      const old = v0;
+      // Only grow while a project is open, so the calendar doesn't jump after an edit
+      v0 = reset ? n0 : Math.min(v0, n0);
+      v1 = reset ? n1 : Math.max(v1, n1);
+      return reset ? 0 : (old - v0) * px();
+    }
+
+    function render(reset = false) {
+      const shift = computeRange(reset);
+      const w = X(v1), h = Math.max((P.tasks.length + 3) * ROW, $('scroller').clientHeight - HEAD);
+      $('head').setAttribute('width', w);
+      $('head').setAttribute('height', HEAD);
+      $('body').setAttribute('width', w);
+      $('body').setAttribute('height', h);
+      if (shift) $('scroller').scrollLeft += shift;
+      renderGrid(w, h);
+      renderHead();
+      renderList();
+      renderMarks();
+      renderBars();
+    }
+
+    function renderBars() { // the toolbars
+      if (document.activeElement !== $('projName')) $('projName').value = P.name;
+      $('projSel').innerHTML = store.projects.map((p) => `<option value="${esc(p.id)}"${p === P ? ' selected' : ''}>${esc(p.name || 'Untitled')}</option>`).join('');
+      $('auto').checked = P.auto;
+      $('skip').checked = P.skip;
+      $('undo').disabled = !undoStack.length;
+      $('redo').disabled = !redoStack.length;
+      for (const b of $('zoom').children) b.setAttribute('aria-pressed', b.dataset.z === zoom);
+      document.title = `${P.name || 'Untitled'} | Project Planner`;
+    }
+
+    function renderGrid(w, h) {
+      let s = '';
+      for (let n = v0; n < v1; n++) {
+        const x = X(n), first = parts(n).d === 1;
+        if (zoom !== 'month' && isWeekend(n)) s += `<rect x="${x}" width="${px()}" height="${h}" fill="#e9ebee"/>`;
+        if (first) s += `<path d="M${x} 0V${h}" stroke="#d1d5db"/>`;
+        else if (zoom === 'day' || (zoom === 'week' && weekday(n) === 1)) s += `<path d="M${x} 0V${h}" stroke="#eeeff1"/>`;
+      }
+      for (let y = ROW; y <= h; y += ROW) s += `<path d="M0 ${y - 0.5}H${w}" stroke="#f0f0f0"/>`;
+      const tx = X(today()) + px() / 2;
+      s += `<path d="M${tx} 0V${h}" stroke="#ef4444" stroke-dasharray="2 2"/>`;
+      $('grid').innerHTML = s;
+    }
+
+    // Months (or years) on top, days / weeks / months below. The top label stays in view while scrolling.
+    function renderHead() {
+      const sc = $('scroller'), left = sc.scrollLeft, right = left + sc.clientWidth, yearly = zoom === 'month';
+      const a = Math.max(v0, v0 + Math.floor(left / px()) - 31), b = Math.min(v1, v0 + Math.ceil(right / px()) + 31);
+      const now = today();
+      let s = `<rect width="${X(v1)}" height="${HEAD}" fill="#e5e7eb"/>`;
+      const label = (from, to, text) => {
+        const x0 = X(from), x1 = X(to), tw = textW(text, '600 13px');
+        const x = Math.min(Math.max(x0, left) + 6, Math.max(x0 + 6, x1 - tw - 6));
+        return `<path d="M${x0} 0V${HEAD}" stroke="#9ca3af"/>` +
+          (x1 - x0 > tw + 8 ? `<text x="${x}" y="17" font-size="13" font-weight="600" fill="#111827">${text}</text>` : '');
+      };
+      let p = parts(a), n = dayNum(p.y, yearly ? 0 : p.m, 1);
+      while (n < b) {
+        p = parts(n);
+        const next = yearly ? dayNum(p.y + 1, 0, 1) : dayNum(p.y, p.m + 1, 1);
+        s += label(Math.max(n, v0), Math.min(next, v1), yearly ? p.y : `${MONTHS[p.m]} ${p.y}`);
+        n = next;
+      }
+      for (let d = a; d < b; d++) {
+        const x = X(d), q = parts(d);
+        if (zoom === 'day') {
+          const c = d === now ? 'white' : isWeekend(d) ? '#6b7280' : '#1f2937';
+          if (d === now) s += `<rect x="${x + 1}" y="25" width="${px() - 2}" height="20" rx="4" fill="#dc2626"/>`;
+          s += `<text x="${x + px() / 2}" y="39" font-size="12" text-anchor="middle" fill="${c}">${'SMTWTFS'[weekday(d)]} ${q.d}</text>`;
+        } else if (zoom === 'week' && weekday(d) === 1) {
+          s += `<path d="M${x} 26V${HEAD}" stroke="#c4c8ce"/><text x="${x + 5}" y="40" font-size="12" fill="#1f2937">${MON[q.m]} ${q.d}</text>`;
+        } else if (yearly && q.d === 1) {
+          s += `<path d="M${x} 26V${HEAD}" stroke="#c4c8ce"/><text x="${x + 5}" y="40" font-size="12" fill="#1f2937">${MONTHS[q.m]}</text>`;
+        }
+      }
+      if (zoom !== 'day') s += `<path d="M${X(now) + px() / 2 - 5} ${HEAD - 6}h10l-5 6z" fill="#dc2626"/>`;
+      $('head').innerHTML = s;
+    }
+
+    function renderList() {
+      $('list').innerHTML = P.tasks.map((t) => `
+        <div class="lrow" data-id="${esc(t.id)}">
+          <span class="grip" title="Drag to reorder">⠿</span>
+          <input class="name" aria-label="Task name" value="${esc(t.name)}">
+          <span class="start"></span>
+          <input class="days" aria-label="Days" type="number" min="1" max="${MAX_DAYS}">
+          <button class="edit" aria-label="Edit ${esc(t.name)}" title="Edit">✎</button>
+        </div>`).join('');
+    }
+    // Values and highlights only, so typing in the list keeps its focus
+    function syncList() {
+      for (const row of $('list').children) {
+        const t = byId(row.dataset.id);
+        if (!t) continue;
+        row.classList.toggle('sel', t.id === selTask);
+        row.classList.toggle('dragging', drag?.kind === 'row' && drag.id === t.id);
+        row.querySelector('.start').textContent = short(t.start);
+        for (const [cls, v] of [['.name', t.name], ['.days', t.days]]) {
+          const el = row.querySelector(cls);
+          if (el !== document.activeElement && el.value !== String(v)) el.value = v;
+        }
+      }
+    }
+
+    const measure = document.createElement('canvas').getContext('2d');
+    function textW(s, font) { measure.font = `${font} system-ui, sans-serif`; return measure.measureText(s).width; }
+
+    function roundedPath(pts) {
+      let d = `M${pts[0]}`;
+      for (let i = 1; i < pts.length - 1; i++) {
+        const [a, b, c] = [pts[i - 1], pts[i], pts[i + 1]];
+        const r = Math.min(5, Math.hypot(b[0] - a[0], b[1] - a[1]) / 2, Math.hypot(c[0] - b[0], c[1] - b[1]) / 2);
+        const to = (q) => { const l = Math.hypot(q[0] - b[0], q[1] - b[1]) || 1; return [b[0] + (q[0] - b[0]) * r / l, b[1] + (q[1] - b[1]) * r / l]; };
+        d += `L${to(a)}Q${b} ${to(c)}`;
+      }
+      return d + `L${pts.at(-1)}`;
+    }
+    const midY = (i) => i * ROW + ROW / 2;
+
+    function linkPoints(from, to, i, j) {
+      const x1 = X(endOf(from)), y1 = midY(i), x2 = X(to.start), y2 = midY(j), dir = Math.sign(j - i), s = 10;
+      const roomy = x2 - x1 >= 2 * s, xl = x2 - s - 4;
+      const down = roomy ? x1 + s : xl; // where a line from the right side would run down
+      const hidden = P.tasks.slice(Math.min(i, j) + 1, Math.max(i, j)).some((t) => X(t.start) < down && down < X(endOf(t)));
+      // The next task starts right after, or the line would go under a task in between:
+      // out of the bottom (or top) of the last day, with a single turn
+      const x = x1 - Math.min(Math.max(px() / 2, s), (x1 - X(from.start)) / 2); // at least 10px back, to fit the arrowhead
+      if ((x2 === x1 || hidden) && x2 - x >= 7) return [[x, i * ROW + (ROW - 1 - BAR) / 2 + (dir > 0 ? BAR : 0)], [x, y2], [x2, y2]];
+      // Otherwise out of the right side
+      if (roomy) return [[x1, y1], [down, y1], [down, y2], [x2, y2]];
+      const ym = y1 + dir * ROW / 2; // no room: go around right next to the first task, then straight to the row
+      return [[x1, y1], [x1 + s, y1], [x1 + s, ym], [xl, ym], [xl, y2], [x2, y2]];
+    }
+
+    function renderMarks() {
+      const row = new Map(P.tasks.map((t, i) => [t.id, i]));
+      let links = '', bars = '', top = '';
+      // Arrows from one task share a line: the shorter go on top, so each has a part to click
+      const rows = ([id, t]) => Math.abs(row.get(id) - row.get(t.id));
+      const deps = P.tasks.flatMap((t) => t.deps.map((id) => [id, t])).sort((a, b) => rows(b) - rows(a));
+      for (const [id, t] of deps) {
+        const f = byId(id), pts = linkPoints(f, t, row.get(id), row.get(t.id));
+        const sel = selLink && selLink.from === id && selLink.to === t.id;
+        const bad = t.start < endOf(f);
+        const [x, y] = pts.at(-1), d = roundedPath(pts);
+        links += `<g class="link${sel ? ' sel' : ''}${bad ? ' bad' : ''}" data-from="${esc(id)}" data-to="${esc(t.id)}">
+          <title>${esc(t.name)} depends on ${esc(f.name)}${bad ? ', but starts before it finishes' : ''}</title>
+          <path class="hit" d="${d}"/><path class="line" d="${d}"/><path class="tip" d="M${x} ${y}l-7 -4v8z"/></g>`;
+        if (sel) {
+          const len = (k) => Math.hypot(pts[k + 1][0] - pts[k][0], pts[k + 1][1] - pts[k][1]);
+          const k = pts.slice(1).reduce((m, _, n) => (len(n) > len(m) ? n : m), 0), [p, q] = [pts[k], pts[k + 1]]; // on the longest stretch
+          top += `<g id="unlink" transform="translate(${(p[0] + q[0]) / 2} ${(p[1] + q[1]) / 2})"><title>Remove this connection</title>
+            <circle r="9" fill="#dc2626" stroke="white" stroke-width="1.5"/><path d="M-3.5 -3.5L3.5 3.5M3.5 -3.5L-3.5 3.5" stroke="white" stroke-width="2"/></g>`;
+        }
+      }
+      P.tasks.forEach((t, i) => {
+        const x = X(t.start), w = X(endOf(t)) - x, y = i * ROW + (ROW - 1 - BAR) / 2, c = COLORS[t.color] || COLORS.blue;
+        const sel = t.id === selTask, over = drag?.kind === 'link' && drag.over === t.id;
+        const name = t.name + (t.who ? ` · ${t.who}` : ''), inside = textW(name, '13px') + 14 <= w;
+        const e = Math.min(EDGE, w / 4), stroke = over ? (drag.problem ? '#dc2626' : '#16a34a') : c[2];
+        bars += `<g class="task${sel ? ' sel' : ''}" data-id="${esc(t.id)}">
+          <title>${esc(name)}&#10;${short(t.start)} – ${short(endOf(t) - 1)}, ${t.days} day${t.days === 1 ? '' : 's'}, ${t.progress}% done</title>
+          <rect x="${x - DOT - 8}" y="${y + BAR / 2 - 8}" width="${w + 2 * DOT + 16}" height="16" fill="transparent" pointer-events="${drag ? 'none' : 'all'}"/>
+          <rect x="${x + 0.5}" y="${y}" width="${Math.max(1, w - 1)}" height="${BAR}" rx="2" fill="${c[0]}"/>
+          ${t.progress ? `<rect x="${x + 0.5}" y="${y}" width="${Math.max(1, (w - 1) * t.progress / 100)}" height="${BAR}" rx="2" fill="${c[1]}"/>` : ''}
+          <rect x="${x + 0.5}" y="${y + 0.5}" width="${Math.max(1, w - 1)}" height="${BAR - 1}" rx="2" fill="none" stroke="${stroke}" stroke-width="1"/>
+          <text x="${inside ? x + 7 : x + w + 2 * DOT + 4}" y="${y + BAR / 2 + 4.5}" font-size="13" fill="#111827" pointer-events="none">${esc(name)}</text>
+          <rect class="edge" data-part="left" x="${x}" y="${y}" width="${e}" height="${BAR}" fill="transparent"/>
+          <rect class="edge" data-part="right" x="${x + w - e}" y="${y}" width="${e}" height="${BAR}" fill="transparent"/>
+          ${[['in', x - DOT], ['out', x + w + DOT]].map(([k, cx]) => `<g class="dot" data-part="${k}"><circle cx="${cx}" cy="${y + BAR / 2}" r="8" fill="transparent"/><circle cx="${cx}" cy="${y + BAR / 2}" r="5" fill="white" stroke="#2563eb" stroke-width="2"/></g>`).join('')}
+        </g>`;
+      });
+      if (drag?.kind === 'link' && drag.to) {
+        const t = byId(drag.id), x = drag.part === 'out' ? X(endOf(t)) + DOT : X(t.start) - DOT;
+        top += `<path d="M${x} ${midY(row.get(t.id))}L${drag.to}" stroke="${drag.over && drag.problem ? '#dc2626' : '#2563eb'}" stroke-width="2" stroke-dasharray="5 3" pointer-events="none"/><circle cx="${drag.to[0]}" cy="${drag.to[1]}" r="4" fill="#2563eb" pointer-events="none"/>`;
+      }
+      $('marks').innerHTML = links + bars + top;
+      syncList();
+      syncPop();
+    }
+
+    // ---------- View ----------
+    function scrollToDay(n) { $('scroller').scrollLeft = X(n) - 2.5 * Math.max(px(), 20); renderHead(); }
+    function openView() { // a project just opened: show today if the work is under way, else its start
+      closePop();
+      render(true);
+      $('projName').value = P.name; // even if it has focus
+      const now = today(), a = Math.min(...P.tasks.map((t) => t.start)), b = Math.max(...P.tasks.map((t) => endOf(t)));
+      scrollToDay(P.tasks.length && (now < a || now >= b || now - a < 14) ? a : now);
+      $('scroller').scrollTop = 0;
+    }
+    function setZoom(z) {
+      const sc = $('scroller'), day = v0 + sc.scrollLeft / px();
+      zoom = z;
+      try { localStorage.setItem(ZKEY, z); } catch { /* not important */ }
+      render(true);
+      sc.scrollLeft = X(day);
+      renderHead();
+      placePop();
+    }
+    function reveal(t) {
+      const sc = $('scroller'), listW = $('list').offsetWidth, x = X(t.start), y = P.tasks.indexOf(t) * ROW;
+      if (x < sc.scrollLeft || x > sc.scrollLeft + sc.clientWidth - listW - 80) scrollToDay(t.start);
+      if (y < sc.scrollTop) sc.scrollTop = y;
+      if (y + ROW > sc.scrollTop + sc.clientHeight - HEAD) sc.scrollTop = y + ROW - sc.clientHeight + HEAD + 10;
+    }
+
+    let toastTimer;
+    function toast(text, undoable = false) {
+      $('toast').firstElementChild.textContent = text;
+      $('toast').lastElementChild.hidden = !undoable;
+      $('toast').hidden = false;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { $('toast').hidden = true; }, 6000);
+    }
+
+    // ---------- Editing ----------
+    function makeTask(start, days) {
+      const keys = Object.keys(COLORS);
+      return { id: uid(), name: 'New task', start: snap(start), days, color: keys[P.tasks.length % keys.length], who: '', progress: 0, deps: [] };
+    }
+    function finishEdit() { commit(); render(); }
+    function addTask(start, days, at = P.tasks.length) {
+      const t = makeTask(start, days);
+      P.tasks.splice(at, 0, t);
+      finishEdit();
+      reveal(t);
+      openPop(t.id, true);
+    }
+    function deleteTask(id) {
+      const t = byId(id);
+      P.tasks = P.tasks.filter((o) => o.id !== id);
+      for (const o of P.tasks) o.deps = o.deps.filter((d) => d !== id);
+      closePop();
+      finishEdit();
+      toast(`Deleted "${t.name}"`, true);
+    }
+    function addLink(from, to) {
+      const problem = linkProblem(from, to);
+      if (problem) { toast(problem); return; }
+      byId(to).deps.push(from);
+      normalize();
+    }
+    function removeLink(from, to) {
+      const t = byId(to);
+      t.deps = t.deps.filter((d) => d !== from);
+      selLink = null;
+      finishEdit();
+    }
+    // Sets a start typed by the user and says why if it can't be kept
+    function setStart(t, n) {
+      t.start = n;
+      normalize();
+      const why = t.start > snap(n) && t.deps.map(byId).find((d) => endOf(d) > snap(n));
+      if (why) toast(`"${t.name}" depends on "${why.name}", so it can't start before ${short(t.start)}`);
+    }
+
+    // ---------- Task editor ----------
+    const FIELDS = ['pName', 'pStart', 'pEnd', 'pDays', 'pWho', 'pProg'];
+    $('pColors').innerHTML = Object.entries(COLORS).map(([k, c]) => `<button data-c="${k}" aria-label="${k}" title="${k}" style="background:${c[1]};border-color:${c[2]}"></button>`).join('');
+
+    function openPop(id, fresh = false) {
+      selTask = id;
+      selLink = null;
+      $('pop').hidden = false;
+      renderMarks();
+      $('people').innerHTML = [...new Set(P.tasks.map((t) => t.who).filter(Boolean))].map((w) => `<option value="${esc(w)}">`).join('');
+      placePop();
+      if (fresh) $('pName').select();
+    }
+    function closePop() {
+      if ($('pop').contains(document.activeElement)) document.activeElement.blur(); // commits a half-typed field
+      $('pop').hidden = true;
+      selTask = null;
+    }
+    function syncPop() {
+      if ($('pop').hidden || !byId(selTask)) return;
+      const t = byId(selTask);
+      const vals = { pName: t.name, pStart: iso(t.start), pEnd: iso(endOf(t) - 1), pDays: t.days, pWho: t.who, pProg: t.progress };
+      for (const f of FIELDS) if ($(f) !== document.activeElement) $(f).value = vals[f];
+      $('pProgOut').textContent = `${t.progress}%`;
+      for (const b of $('pColors').children) b.setAttribute('aria-pressed', b.dataset.c === t.color);
+      const can = P.tasks.filter((o) => !linkProblem(o.id, t.id));
+      const html = t.deps.map(byId).map((d) => `<span class="chip"><span>${esc(d.name)}</span><button data-dep="${esc(d.id)}" aria-label="Remove ${esc(d.name)}">✕</button></span>`).join('') +
+        (can.length ? `<select aria-label="Add a task this one depends on"><option value="">Add…</option>${can.map((o) => `<option value="${esc(o.id)}">${esc(o.name)}</option>`).join('')}</select>` : t.deps.length ? '' : 'None');
+      if ($('pDeps').dataset.html !== html) { $('pDeps').innerHTML = html; $('pDeps').dataset.html = html; }
+    }
+    function placePop() {
+      const pop = $('pop'), i = P.tasks.findIndex((t) => t.id === selTask);
+      if (pop.hidden || i < 0) return;
+      const b = $('body').getBoundingClientRect(), sc = $('scroller').getBoundingClientRect();
+      const w = pop.offsetWidth, h = pop.offsetHeight;
+      const top = b.top + i * ROW, below = top + ROW + 4;
+      const y = below + h <= innerHeight - 8 ? below : top - h - 4 >= 8 ? top - h - 4 : innerHeight - h - 8;
+      const x = Math.max(b.left + X(P.tasks[i].start), sc.left + $('list').offsetWidth + 8);
+      pop.style.left = `${clamp(x, 8, Math.max(8, innerWidth - w - 8))}px`;
+      pop.style.top = `${Math.max(8, y)}px`;
+    }
+
+    // Returns false when the value isn't usable yet (e.g. a half-typed date)
+    function applyField(t, f, v) {
+      if (f === 'pName') t.name = v;
+      else if (f === 'pWho') t.who = v;
+      else if (f === 'pProg') t.progress = +v;
+      else if (f === 'pDays') {
+        const n = Math.round(+v);
+        if (!v || !(n >= 1)) return false;
+        t.days = Math.min(n, MAX_DAYS);
+        normalize();
+      } else {
+        const n = parseDay(v);
+        if (n === null) return false;
+        if (f === 'pStart') setStart(t, n);
+        else { t.days = clamp(countDays(t.start, n + 1), 1, MAX_DAYS); normalize(); }
+      }
+      return true;
+    }
+    for (const f of FIELDS) {
+      const typed = f !== 'pStart' && f !== 'pEnd';
+      if (typed) $(f).addEventListener('input', () => { const t = byId(selTask); if (t && applyField(t, f, $(f).value)) renderMarks(); });
+      $(f).addEventListener('change', () => {
+        const t = byId(selTask);
+        if (!t || !applyField(t, f, $(f).value)) return;
+        finishEdit();
+        placePop();
+      });
+      $(f).addEventListener('blur', () => setTimeout(syncPop));
+    }
+    $('pop').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('input')) { closePop(); renderMarks(); } });
+    $('pColors').onclick = (e) => { const c = e.target.dataset.c; if (c) { byId(selTask).color = c; finishEdit(); } };
+    $('pDeps').onchange = (e) => { if (e.target.value) { addLink(e.target.value, selTask); finishEdit(); placePop(); $('pDeps').querySelector('select')?.focus(); } };
+    $('pDeps').onclick = (e) => { const d = e.target.dataset.dep; if (d) { removeLink(d, selTask); placePop(); } };
+    $('pDel').onclick = () => deleteTask(selTask);
+    $('pClose').onclick = () => { closePop(); renderMarks(); };
+
+    // ---------- Task list ----------
+    $('list').addEventListener('input', (e) => {
+      const t = byId(e.target.closest('.lrow').dataset.id);
+      if (applyField(t, e.target.matches('.name') ? 'pName' : 'pDays', e.target.value)) renderMarks();
+    });
+    // No list re-render here: it would drop the focus that is moving to the next field
+    $('list').addEventListener('change', () => { commit(); renderBars(); });
+    $('list').addEventListener('focusout', () => setTimeout(() => { if (!drag) syncList(); }));
+    $('list').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('input')) e.target.blur(); });
+    $('list').addEventListener('click', (e) => { if (e.target.matches('.edit')) openPop(e.target.closest('.lrow').dataset.id); });
+
+    // ---------- Dragging ----------
+    // Each move starts over from the snapshot, so tasks that were pushed come back when you drag back
+    const at = (e) => { const b = $('body').getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
+
+    function startDrag(e, el, kind, extra) {
+      const [x, y] = at(e);
+      drag = { el, kind, pointer: e.pointerId, x, y, snapshot: clone(P.tasks), moved: false, last: e, cx: e.clientX, cy: e.clientY, ...extra };
+      el.setPointerCapture(e.pointerId);
+    }
+
+    $('body').addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || drag) return;
+      if (document.activeElement?.matches('input, select')) document.activeElement.blur(); // commit typing first
+      if (e.target.closest('#unlink')) { removeLink(selLink.from, selLink.to); return; }
+      const g = e.target.closest('.task'), link = e.target.closest('.link');
+      closePop();
+      selLink = null;
+      if (g) {
+        const part = e.target.closest('[data-part]')?.dataset.part;
+        selTask = g.dataset.id;
+        startDrag(e, $('body'), part === 'in' || part === 'out' ? 'link' : part || 'move', { id: selTask, part });
+        return; // no redraw yet: replacing the element under a finger makes the browser scroll instead
+      } else if (link) selLink = { from: link.dataset.from, to: link.dataset.to };
+      else if (e.pointerType === 'mouse') startDrag(e, $('body'), 'create'); // on touch, dragging the calendar scrolls it
+      renderMarks();
+    });
+    $('body').addEventListener('dblclick', (e) => {
+      if (e.target.closest('.task, .link, #unlink')) return;
+      const [x, y] = at(e);
+      addTask(v0 + Math.floor(x / px()), 1, Math.min(P.tasks.length, Math.floor(y / ROW) + 1));
+    });
+    $('list').addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || drag || !e.target.matches('.grip')) return;
+      e.preventDefault();
+      if (document.activeElement?.matches('input, select')) document.activeElement.blur();
+      closePop();
+      startDrag(e, $('list'), 'row', { id: e.target.closest('.lrow').dataset.id });
+      syncList();
+    });
+
+    function moveRow(id, y) {
+      const from = drag.snapshot.findIndex((t) => t.id === id);
+      const dy = (y - drag.y) / ROW;
+      const steps = Math.sign(dy) * Math.floor(Math.abs(dy) + 0.35); // a little sticky, so moving sideways keeps the row
+      const to = clamp(from + steps, 0, P.tasks.length - 1);
+      P.tasks.splice(to, 0, ...P.tasks.splice(from, 1));
+    }
+
+    function updateDrag() {
+      const d = drag, e = d.last, [x, y] = at(e);
+      if (!d.moved) {
+        if (Math.hypot(e.clientX - d.cx, e.clientY - d.cy) < 4) return;
+        d.moved = true;
+        document.body.classList.add(d.kind === 'link' ? 'linking' : 'busy');
+      }
+      P.tasks = clone(d.snapshot);
+      const t = byId(d.id), by = Math.round((x - d.x) / px());
+      if (d.kind === 'move') {
+        t.start = snap(t.start + by);
+        normalize();
+        moveRow(d.id, y);
+      } else if (d.kind === 'row') {
+        moveRow(d.id, y);
+      } else if (d.kind === 'right') {
+        t.days = clamp(countDays(t.start, endOf(t) + by), 1, MAX_DAYS);
+        normalize();
+      } else if (d.kind === 'left') {
+        const end = endOf(t);
+        let s = t.start + by;
+        if (P.auto) s = Math.max(s, ...t.deps.map((id) => endOf(byId(id))));
+        t.start = Math.min(snap(s), end - 1);
+        t.days = clamp(countDays(t.start, end), 1, MAX_DAYS);
+        normalize();
+      } else if (d.kind === 'create') {
+        const [a, b] = [d.x, x].map((v) => clamp(v0 + Math.floor(v / px()), v0, v1 - 1)).sort((p, q) => p - q);
+        d.task ||= makeTask(a, 1);
+        Object.assign(d.task, { start: snap(a), days: clamp(countDays(a, b + 1), 1, MAX_DAYS) });
+        P.tasks.splice(Math.min(P.tasks.length, Math.floor(d.y / ROW) + 1), 0, d.task);
+        selTask = d.task.id;
+      } else if (d.kind === 'link') {
+        const o = P.tasks[Math.floor(y / ROW)];
+        d.to = [x, y];
+        d.over = o && o.id !== d.id && x > X(o.start) - 18 && x < X(endOf(o)) + 18 ? o.id : null;
+        d.problem = d.over && linkProblem(...(d.part === 'out' ? [d.id, d.over] : [d.over, d.id]));
+      }
+      const order = P.tasks.map((t) => t.id).join();
+      if (order !== d.order) { d.order = order; renderList(); }
+      renderMarks();
+    }
+
+    // Keep scrolling while the pointer is held near an edge
+    function edgeScroll() {
+      if (!drag) return;
+      if (drag.moved) {
+        const sc = $('scroller'), r = sc.getBoundingClientRect(), e = drag.last, m = 30;
+        const push = (v, lo, hi) => (v < lo + m ? Math.max(-14, (v - lo - m) / 3) : v > hi - m ? Math.min(14, (v - hi + m) / 3) : 0);
+        const sx = drag.kind === 'row' ? 0 : push(e.clientX, r.left + $('list').offsetWidth, r.right), sy = push(e.clientY, r.top + HEAD, r.bottom);
+        const was = [sc.scrollLeft, sc.scrollTop];
+        sc.scrollLeft += sx;
+        sc.scrollTop += sy;
+        if (was[0] !== sc.scrollLeft || was[1] !== sc.scrollTop) updateDrag();
+      }
+      requestAnimationFrame(edgeScroll);
+    }
+
+    function endDrag(cancel) {
+      const d = drag;
+      if (!d) return;
+      drag = null;
+      document.body.classList.remove('busy', 'linking');
+      if (d.el.hasPointerCapture(d.pointer)) d.el.releasePointerCapture(d.pointer);
+      if (cancel) {
+        P.tasks = d.snapshot;
+        if (!byId(selTask)) selTask = null;
+        render();
+      } else if (!d.moved) {
+        renderMarks();
+        if (d.id && d.kind !== 'row') openPop(d.id);
+      } else {
+        if (d.kind === 'link' && d.over) addLink(...(d.part === 'out' ? [d.id, d.over] : [d.over, d.id]));
+        finishEdit();
+        if (d.kind === 'create') openPop(d.task.id, true);
+      }
+    }
+    for (const el of [$('body'), $('list')]) {
+      // A finger on a bar or a grip drags it; anywhere else it scrolls the calendar
+      el.addEventListener('touchstart', (e) => { if (e.target.closest('.task, .grip')) e.preventDefault(); }, { passive: false });
+      el.addEventListener('pointermove', (e) => {
+        if (!drag || e.pointerId !== drag.pointer) return;
+        const first = !drag.moved;
+        drag.last = e;
+        updateDrag();
+        if (first && drag.moved) requestAnimationFrame(edgeScroll);
+      });
+      el.addEventListener('pointerup', (e) => { if (e.pointerId === drag?.pointer) endDrag(false); });
+      el.addEventListener('pointercancel', (e) => { if (e.pointerId === drag?.pointer) endDrag(true); });
+    }
+
+    // ---------- Keyboard ----------
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        if (drag) endDrag(true);
+        else { closePop(); selLink = null; renderMarks(); }
+        return;
+      }
+      if (drag || e.target.matches('input:not([type="checkbox"]), select')) return; // typing, with the browser's own undo
+      const key = e.key.toLowerCase();
+      if ((e.ctrlKey || e.metaKey) && (key === 'z' || key === 'y')) {
+        e.preventDefault();
+        if (key === 'y' || e.shiftKey) timeTravel(redoStack, undoStack); else timeTravel(undoStack, redoStack);
+        return;
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === 'Delete' || e.key === 'Backspace') {
+        if (selLink) removeLink(selLink.from, selLink.to);
+        else if (selTask) deleteTask(selTask);
+      } else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && selTask) {
+        e.preventDefault();
+        const t = byId(selTask), by = e.key === 'ArrowLeft' ? -1 : 1;
+        if (e.shiftKey) { t.days = clamp(t.days + by, 1, MAX_DAYS); normalize(); }
+        else { let n = t.start + by; while (isOff(n)) n += by; setStart(t, n); }
+        finishEdit();
+        placePop();
+      }
+    });
+
+    // ---------- Toolbar ----------
+    $('add').onclick = () => addTask(today(), 3);
+    $('undo').onclick = () => timeTravel(undoStack, redoStack);
+    $('redo').onclick = () => timeTravel(redoStack, undoStack);
+    $('toast').lastElementChild.onclick = () => timeTravel(undoStack, redoStack);
+    $('today').onclick = () => scrollToDay(today());
+    $('zoom').onclick = (e) => { if (e.target.dataset.z) setZoom(e.target.dataset.z); };
+    $('auto').onchange = () => { P.auto = $('auto').checked; normalize(); finishEdit(); };
+    $('skip').onchange = () => { P.skip = $('skip').checked; normalize(); finishEdit(); };
+    $('projName').oninput = () => { P.name = $('projName').value; };
+    $('projName').onchange = () => { commit(); renderBars(); };
+    $('projName').onkeydown = (e) => { if (e.key === 'Enter') e.target.blur(); };
+    $('projSel').onchange = () => { store.cur = $('projSel').value; useStore(store); persist(); openView(); };
+    function addProject(p) { store.projects.push(p); store.cur = p.id; useStore(store); commit(); openView(); }
+    $('projNew').onclick = () => { addProject(newProject('New project')); $('projName').select(); };
+    $('projDel').onclick = () => {
+      const name = P.name;
+      store.projects = store.projects.filter((p) => p !== P);
+      if (!store.projects.length) store.projects.push(newProject('New project'));
+      useStore(store);
+      commit();
+      openView();
+      toast(`Deleted project "${name}"`, true);
+    };
+
+    // ---------- CSV ----------
+    function toCsv() {
+      const q = (v) => (/[",;\t\r\n]|^\s|\s$/.test(v) ? `"${String(v).replace(/"/g, '""')}"` : v);
+      const no = new Map(P.tasks.map((t, i) => [t.id, i + 1]));
+      const rows = P.tasks.map((t, i) => [i + 1, t.name, iso(t.start), iso(endOf(t) - 1), t.days, t.who, t.progress, t.color, t.deps.map((d) => no.get(d)).join(' ')]);
+      return [['ID', 'Task', 'Start', 'End', 'Days', 'Who', 'Done %', 'Color', 'Depends on'], ...rows].map((r) => r.map(q).join(',')).join('\r\n') + '\r\n';
+    }
+    $('csvOut').onclick = () => {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob(['﻿' + toCsv()], { type: 'text/csv' })); // the BOM tells Excel it's UTF-8
+      a.download = `${(P.name || 'gantt').replace(/[\\/:*?"<>|]+/g, '-')}.csv`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    };
+
+    function parseCsv(text) {
+      text = text.replace(/^﻿/, '');
+      const line = text.split(/\r?\n/, 1)[0];
+      const sep = [',', ';', '\t'].sort((a, b) => line.split(b).length - line.split(a).length)[0];
+      const rows = [];
+      let row = [], cell = '', quoted = false;
+      for (let i = 0; i < text.length; i++) {
+        const c = text[i];
+        if (quoted) {
+          if (c !== '"') cell += c;
+          else if (text[i + 1] === '"') { cell += '"'; i++; } else quoted = false;
+        } else if (c === '"' && cell === '') quoted = true;
+        else if (c === sep) { row.push(cell); cell = ''; }
+        else if (c === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; }
+        else if (c !== '\r') cell += c;
+      }
+      if (cell || row.length) { row.push(cell); rows.push(row); }
+      return rows.filter((r) => r.some((c) => c.trim()));
+    }
+
+    function fromCsv(text, name) {
+      const [head, ...rows] = parseCsv(text);
+      const keys = (head || []).map((h) => h.trim().toLowerCase());
+      const col = (...names) => keys.findIndex((k) => names.includes(k));
+      const c = {
+        id: col('id', '#'), name: col('task', 'name', 'title', 'task name'), start: col('start', 'start date', 'begin'),
+        end: col('end', 'end date', 'finish', 'due', 'due date', 'last day'), days: col('days', 'duration'), who: col('who', 'assignee', 'owner', 'resource'),
+        progress: col('done %', 'done', 'progress', '% complete', '%'), color: col('color', 'colour'), deps: col('depends on', 'dependencies', 'deps', 'predecessors', 'after'),
+      };
+      if (c.name < 0) throw new Error('The first row needs a "Task" column. Others: ID, Start, End, Days, Who, Done %, Color, Depends on.');
+      if (!rows.length) throw new Error('There are no tasks in that file.');
+      const p = newProject(name), colors = Object.keys(COLORS), notes = [];
+      let noDate = 0, badDeps = 0;
+      const raw = rows.map((r, i) => {
+        const get = (k) => (c[k] < 0 ? '' : (r[c[k]] || '').trim());
+        let start = parseDay(get('start'));
+        const end = parseDay(get('end'));
+        if (start === null && get('start')) noDate++;
+        start ??= today();
+        const days = parseFloat(get('days'));
+        const t = {
+          id: uid(), name: get('name') || 'Untitled', start, days: days > 0 ? clamp(Math.round(days), 1, MAX_DAYS) : 0, who: get('who'),
+          progress: clamp(Math.round(parseFloat(get('progress'))) || 0, 0, 100),
+          color: COLORS[get('color').toLowerCase()] ? get('color').toLowerCase() : colors[i % colors.length], deps: [],
+        };
+        return { t, end: end !== null && end >= start ? end : null, key: get('id') || String(i + 1), deps: get('deps'), dated: !!get('start') };
+      });
+      // Weekends are skipped unless the dates say they are worked
+      p.skip = raw.every(({ t, end, dated }) => !(dated && isWeekend(t.start)) &&
+        (end === null || (t.days ? countDays(t.start, end + 1, p) === t.days : !isWeekend(end))));
+      for (const { t, end } of raw) {
+        if (!t.days) t.days = end === null ? 1 : clamp(countDays(t.start, end + 1, p), 1, MAX_DAYS);
+        p.tasks.push(t);
+      }
+      const find = (k) => raw.find((r) => r.key === k) || raw.find((r) => r.t.name.toLowerCase() === k.toLowerCase());
+      for (const r of raw) {
+        if (!r.deps) continue;
+        let list = r.deps.split(/[;,]/).map((s) => s.trim()).filter(Boolean);
+        list = list.flatMap((s) => (find(s) ? [s] : s.split(/\s+/))); // "1 2", but also "Build pages"
+        for (const k of list) {
+          const d = find(k)?.t;
+          if (!d || dependsOn(d.id, r.t.id, p.tasks)) badDeps++;
+          else if (!r.t.deps.includes(d.id)) r.t.deps.push(d.id);
+        }
+      }
+      // Keep the file's dates: only push if nothing would move
+      const map = new Map(p.tasks.map((t) => [t.id, t]));
+      p.auto = p.tasks.every((t) => t.deps.every((d) => t.start >= endOf(map.get(d), p)));
+      normalize(p);
+      if (noDate) notes.push(`${noDate} unreadable start date${noDate > 1 ? 's' : ''} set to today`);
+      if (badDeps) notes.push(`${badDeps} unknown or looping dependenc${badDeps > 1 ? 'ies' : 'y'} left out`);
+      if (!p.auto) notes.push('some tasks start before what they depend on (red arrows), so pushing is off');
+      return { p, notes };
+    }
+    async function openCsv(file) {
+      if (!file) return;
+      try {
+        const { p, notes } = fromCsv(await file.text(), file.name.replace(/\.[^.]*$/, ''));
+        addProject(p);
+        toast(`Opened ${p.tasks.length} task${p.tasks.length === 1 ? '' : 's'} as a new project${notes.length ? `: ${notes.join('; ')}` : ''}`, true);
+      } catch (err) {
+        toast(`Could not open ${file.name}. ${err.message}`);
+      }
+    }
+    $('csvIn').onclick = () => $('file').click();
+    $('file').onchange = () => { openCsv($('file').files[0]); $('file').value = ''; };
+    const hasFile = (e) => e.dataTransfer?.types.includes('Files');
+    document.addEventListener('dragover', (e) => { if (hasFile(e)) { e.preventDefault(); document.body.classList.add('dropping'); } });
+    document.addEventListener('dragleave', (e) => { if (!e.relatedTarget) document.body.classList.remove('dropping'); });
+    document.addEventListener('drop', (e) => {
+      document.body.classList.remove('dropping');
+      if (hasFile(e)) { e.preventDefault(); openCsv(e.dataTransfer.files[0]); }
+    });
+
+    // ---------- Start ----------
+    $('scroller').addEventListener('scroll', () => { renderHead(); placePop(); });
+    addEventListener('resize', () => { if (!drag) { render(); placePop(); } });
+    // Edited in another tab: take its version rather than overwrite it later
+    addEventListener('storage', (e) => {
+      if (e.key !== KEY || !e.newValue) return;
+      if (drag) endDrag(true);
+      const mine = P.id;
+      $('pop').hidden = true;
+      selTask = selLink = null;
+      const s = load();
+      if (s.projects.some((p) => p.id === mine)) s.cur = mine;
+      useStore(s);
+      saved = JSON.stringify(store);
+      undoStack = [];
+      redoStack = [];
+      if (P.id === mine) render(); else openView();
+    });
+
+    try { const z = localStorage.getItem(ZKEY); if (ZOOM[z]) zoom = z; } catch { /* keep the default */ }
+    useStore(load());
+    persist();
+    openView();
+  </script>
+</body>
+</html>
