@@ -92,7 +92,7 @@
       padding: 0 0.3rem;
     }
     #corner { font-size: 0.85rem; color: #374151; align-items: end; padding-bottom: 0.2rem; }
-    .lrow { height: var(--row); border-bottom: 1px solid #f0f0f0; }
+    .lrow { height: var(--row); border-bottom: 1px solid #d9dce1; }
     .lrow.sel { background: #eff6ff; }
     .lrow.dragging { background: #dbeafe; }
     .lrow .grip { color: #9ca3af; cursor: grab; text-align: center; touch-action: none; user-select: none; -webkit-user-select: none; }
@@ -441,10 +441,10 @@
       for (let n = v0; n < v1; n++) {
         const x = X(n), first = parts(n).d === 1;
         if (zoom !== 'month' && isWeekend(n)) s += `<rect x="${x}" width="${px()}" height="${h}" fill="#e9ebee"/>`;
-        if (first) s += `<path d="M${x} 0V${h}" stroke="#d1d5db"/>`;
-        else if (zoom === 'day' || (zoom === 'week' && weekday(n) === 1)) s += `<path d="M${x} 0V${h}" stroke="#eeeff1"/>`;
+        if (first) s += `<path d="M${x + 0.5} 0V${h}" stroke="#a8aeb8"/>`;
+        else if (zoom === 'day' || (zoom === 'week' && weekday(n) === 1)) s += `<path d="M${x + 0.5} 0V${h}" stroke="#d9dce1"/>`;
       }
-      for (let y = ROW; y <= h; y += ROW) s += `<path d="M0 ${y - 0.5}H${w}" stroke="#f0f0f0"/>`;
+      for (let y = ROW; y <= h; y += ROW) s += `<path d="M0 ${y - 0.5}H${w}" stroke="#d9dce1"/>`;
       const tx = X(today()) + px() / 2;
       s += `<path d="M${tx} 0V${h}" stroke="#ef4444" stroke-dasharray="2 2"/>`;
       $('grid').innerHTML = s;

@@ -4,6 +4,7 @@ Drag-and-drop Gantt chart in a single HTML file.
 - No 3rd party deps, no building, no web server.
 - Private. Your projects are not sent anywhere - they stay in your browser.
 - One can simply open index.html as a file in a browser.
+- Live: https://okdzhimiev.github.io/planner/
 
 ![Screenshot](screenshot.png)
 
