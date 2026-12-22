@@ -10,7 +10,7 @@
   <meta name="description" content="Drag-and-drop Gantt chart in a single HTML file. Task dependencies, CSV import/export, no server, no sign-up.">
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    :root { --list: 330px; --row: 36px; --head: 48px; }
+    :root { --list: 290px; --row: 36px; --head: 48px; }
     body {
       font-family: system-ui, -apple-system, sans-serif;
       background: #fafafa;
@@ -40,23 +40,45 @@
 
     .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.5rem; }
     .bar .gap { flex: 1; }
-    .bar label { font-size: 0.9rem; color: #374151; white-space: nowrap; cursor: pointer; }
-    .bar label input { vertical-align: -1px; }
-    #projName {
-      font-size: 1.6rem;
-      font-weight: 700;
-      border: 1px solid transparent;
-      border-radius: 6px;
-      background: none;
-      padding: 0 0.3rem;
-      margin-left: -0.35rem;
+    #proj { position: relative; display: flex; min-width: 0; margin: 0 0.5rem 0 -0.5rem; }
+    #projBtn {
+      display: flex;
+      align-items: baseline;
+      gap: 0.4rem;
+      max-width: 24rem;
       min-width: 0;
-      width: 24rem;
-      max-width: 100%;
-      text-overflow: ellipsis;
+      font-size: 1.4rem;
+      font-weight: 700;
+      border-color: transparent;
+      background: none;
+      padding: 0 0.5rem;
     }
-    #projName:hover { border-color: #d1d5db; }
-    #projSel { max-width: 14rem; }
+    #projBtn:hover, #projBtn[aria-expanded="true"] { background: #e5e7eb; border-color: transparent; }
+    #projBtn span:first-child { overflow: hidden; text-overflow: ellipsis; }
+    #projBtn span:last-child { font-size: 0.9rem; color: #4b5563; }
+    #menu {
+      position: absolute;
+      top: calc(100% + 4px);
+      left: 0;
+      z-index: 10;
+      width: 280px;
+      max-height: calc(100vh - 5rem);
+      overflow: auto;
+      background: white;
+      border: 1px solid #d1d5db;
+      border-radius: 6px;
+      box-shadow: 0 6px 24px rgba(0,0,0,0.18);
+      padding: 0.4rem;
+    }
+    #menu[hidden] { display: none; }
+    #menu hr { border: none; border-top: 1px solid #e5e7eb; margin: 0.4rem 0; }
+    #menu button, #menu label { display: block; width: 100%; padding: 0.3rem 0.5rem; border: none; border-radius: 4px; background: none; font-size: 0.9rem; text-align: left; cursor: pointer; }
+    #menu button:hover, #menu label:hover { background: #f3f4f6; }
+    #menu label input { vertical-align: -1px; margin-right: 0.3rem; }
+    #projName { width: 100%; border: 1px solid #d1d5db; border-radius: 4px; padding: 0.3rem 0.45rem; }
+    #projList { margin-top: 0.4rem; }
+    #projList button { overflow: hidden; text-overflow: ellipsis; }
+    #projList button[aria-current] { background: #dbeafe; font-weight: 600; }
     .seg { display: inline-flex; }
     .seg button { border-radius: 0; margin-left: -1px; }
     .seg button:first-child { border-radius: 4px 0 0 4px; margin-left: 0; }
@@ -86,21 +108,19 @@
 
     .lrow, #corner {
       display: grid;
-      grid-template-columns: 1.4rem minmax(0, 1fr) 4rem 3.6rem 1.9rem;
+      grid-template-columns: 1.4rem minmax(0, 1fr) 4rem;
       align-items: center;
       gap: 0.25rem;
       padding: 0 0.3rem;
     }
     #corner { font-size: 0.85rem; color: #374151; align-items: end; padding-bottom: 0.2rem; }
-    .lrow { height: var(--row); border-bottom: 1px solid #d9dce1; }
+    .lrow { height: var(--row); border-bottom: 1px solid #d9dce1; cursor: pointer; }
+    .lrow:hover { background: #f3f4f6; }
     .lrow.sel { background: #eff6ff; }
     .lrow.dragging { background: #dbeafe; }
     .lrow .grip { color: #9ca3af; cursor: grab; text-align: center; touch-action: none; user-select: none; -webkit-user-select: none; }
     .lrow .start { font-size: 0.85rem; color: #4b5563; white-space: nowrap; }
-    .lrow input { border: 1px solid transparent; border-radius: 4px; background: none; padding: 0.1rem 0.3rem; width: 100%; min-width: 0; text-overflow: ellipsis; }
-    .lrow input:hover { border-color: #d1d5db; }
-    .lrow button { border: none; background: none; color: #6b7280; padding: 0.1rem 0.3rem; }
-    .lrow button:hover { color: #111827; }
+    .lrow .name { border: none; background: none; padding: 0.1rem 0; text-align: left; overflow: hidden; text-overflow: ellipsis; }
 
     #body { cursor: crosshair; }
     .task { cursor: grab; }
@@ -121,7 +141,9 @@
     .link .hit { fill: none; stroke: transparent; stroke-width: 12; pointer-events: stroke; }
     #unlink { cursor: pointer; }
 
-    #hint { font-size: 0.85rem; color: #4b5563; }
+    /* Over the calendar of an empty project */
+    #hint { position: fixed; top: 45%; left: var(--list); right: 0; padding: 0 1rem; text-align: center; color: #4b5563; pointer-events: none; }
+    #hint[hidden] { display: none; }
 
     #pop {
       position: fixed;
@@ -180,42 +202,47 @@
     @media (max-width: 700px) {
       :root { --list: 140px; }
       body { padding: 0.5rem; }
-      .lrow, #corner { grid-template-columns: 1.1rem minmax(0, 1fr) 1.6rem; }
-      .lrow .start, .lrow .days, #corner .wide, #hint { display: none; }
+      .lrow, #corner { grid-template-columns: 1.1rem minmax(0, 1fr); }
+      .lrow .start, #corner .wide { display: none; }
     }
   </style>
 </head>
 <body>
   <div class="bar">
-    <input id="projName" aria-label="Project name" spellcheck="false">
-    <span class="gap"></span>
-    <select id="projSel" aria-label="Switch project"></select>
-    <button id="projNew">New project</button>
-    <button id="projDel">Delete project</button>
-  </div>
-  <div class="bar">
+    <div id="proj">
+      <button id="projBtn" aria-expanded="false" aria-controls="menu" title="Projects, scheduling and CSV"><span></span><span aria-hidden="true">▾</span></button>
+      <div id="menu" hidden>
+        <input id="projName" aria-label="Project name" title="Rename this project" spellcheck="false">
+        <div id="projList" role="group" aria-label="Switch project"></div>
+        <hr>
+        <button id="projNew">New project</button>
+        <button id="projDel">Delete this project</button>
+        <hr>
+        <label title="A task never starts before the tasks it depends on finish; later tasks are pushed"><input type="checkbox" id="auto"> Push dependent tasks</label>
+        <label title="Durations count Monday to Friday only"><input type="checkbox" id="skip"> Skip weekends</label>
+        <hr>
+        <button id="csvIn" title="Loads the file as a new project">Open CSV…</button>
+        <button id="csvOut">Save CSV</button>
+      </div>
+    </div>
     <button id="add" class="main">+ Task</button>
     <button id="undo" title="Ctrl+Z">Undo</button>
     <button id="redo" title="Ctrl+Shift+Z">Redo</button>
-    <label title="A task never starts before the tasks it depends on finish; later tasks are pushed"><input type="checkbox" id="auto"> Push dependent tasks</label>
-    <label title="Durations count Monday to Friday only"><input type="checkbox" id="skip"> Skip weekends</label>
     <span class="gap"></span>
     <button id="today">Today</button>
     <span class="seg" id="zoom" role="group" aria-label="Zoom">
       <button data-z="day">Days</button><button data-z="week">Weeks</button><button data-z="month">Months</button>
     </span>
-    <button id="csvOut">Save CSV</button>
-    <button id="csvIn">Open CSV</button>
     <input type="file" id="file" accept=".csv,.tsv,.txt,text/csv" hidden>
   </div>
 
   <div id="scroller">
-    <div id="corner"><span></span><span>Task</span><span class="wide">Start</span><span class="wide">Days</span><span></span></div>
+    <div id="corner"><span></span><span>Task</span><span class="wide">Start</span></div>
     <div id="headWrap"><svg id="head"></svg></div>
     <div id="list"></div>
     <svg id="body"><g id="grid"></g><g id="marks"></g></svg>
   </div>
-  <div id="hint">Drag on the empty calendar to create a task. Drag a bar to move it, its edges to resize, and the dots at its ends to connect it to another task. Click a bar to edit it, or an arrow to remove it.</div>
+  <div id="hint" hidden></div>
 
   <div id="pop" role="dialog" aria-label="Edit task" hidden>
     <label for="pName">Task</label><input id="pName">
@@ -427,7 +454,10 @@
 
     function renderBars() { // the toolbars
       if (document.activeElement !== $('projName')) $('projName').value = P.name;
-      $('projSel').innerHTML = store.projects.map((p) => `<option value="${esc(p.id)}"${p === P ? ' selected' : ''}>${esc(p.name || 'Untitled')}</option>`).join('');
+      $('projBtn').firstElementChild.textContent = P.name || 'Untitled';
+      const html = store.projects.map((p) => `<button data-id="${esc(p.id)}"${p === P ? ' aria-current="true"' : ''}>${esc(p.name || 'Untitled')}</button>`).join('');
+      if ($('projList').dataset.html !== html) { $('projList').innerHTML = html; $('projList').dataset.html = html; }
+      $('projList').hidden = store.projects.length < 2; // nothing to switch to
       $('auto').checked = P.auto;
       $('skip').checked = P.skip;
       $('undo').disabled = !undoStack.length;
@@ -474,7 +504,7 @@
         if (zoom === 'day') {
           const c = d === now ? 'white' : isWeekend(d) ? '#6b7280' : '#1f2937';
           if (d === now) s += `<rect x="${x + 1}" y="25" width="${px() - 2}" height="20" rx="4" fill="#dc2626"/>`;
-          s += `<text x="${x + px() / 2}" y="39" font-size="12" text-anchor="middle" fill="${c}">${'SMTWTFS'[weekday(d)]} ${q.d}</text>`;
+          s += `<text x="${x + px() / 2}" y="39" font-size="12" text-anchor="middle" fill="${c}">${q.d}</text>`;
         } else if (zoom === 'week' && weekday(d) === 1) {
           s += `<path d="M${x} 26V${HEAD}" stroke="#c4c8ce"/><text x="${x + 5}" y="40" font-size="12" fill="#1f2937">${MON[q.m]} ${q.d}</text>`;
         } else if (yearly && q.d === 1) {
@@ -485,29 +515,27 @@
       $('head').innerHTML = s;
     }
 
+    // Rebuilt only when the rows change: replacing a row while it is being pressed would lose the click
     function renderList() {
-      $('list').innerHTML = P.tasks.map((t) => `
-        <div class="lrow" data-id="${esc(t.id)}">
-          <span class="grip" title="Drag to reorder">⠿</span>
-          <input class="name" aria-label="Task name" value="${esc(t.name)}">
-          <span class="start"></span>
-          <input class="days" aria-label="Days" type="number" min="1" max="${MAX_DAYS}">
-          <button class="edit" aria-label="Edit ${esc(t.name)}" title="Edit">✎</button>
-        </div>`).join('');
+      if ([...$('list').children].map((r) => r.dataset.id).join() !== P.tasks.map((t) => t.id).join()) {
+        $('list').innerHTML = P.tasks.map((t) => `
+          <div class="lrow" data-id="${esc(t.id)}" title="Click to edit">
+            <span class="grip" title="Drag to reorder">⠿</span>
+            <button class="name"></button>
+            <span class="start"></span>
+          </div>`).join('');
+      }
+      syncList();
     }
-    // Values and highlights only, so typing in the list keeps its focus
     function syncList() {
       for (const row of $('list').children) {
         const t = byId(row.dataset.id);
         if (!t) continue;
         row.classList.toggle('sel', t.id === selTask);
         row.classList.toggle('dragging', drag?.kind === 'row' && drag.id === t.id);
-        row.querySelector('.start').textContent = short(t.start);
-        for (const [cls, v] of [['.name', t.name], ['.days', t.days]]) {
-          const el = row.querySelector(cls);
-          if (el !== document.activeElement && el.value !== String(v)) el.value = v;
-        }
+        for (const [cls, v] of [['.name', t.name || 'Untitled'], ['.start', short(t.start)]]) row.querySelector(cls).textContent = v;
       }
+      $('hint').hidden = P.tasks.length > 0;
     }
 
     const measure = document.createElement('canvas').getContext('2d');
@@ -552,7 +580,7 @@
         const bad = t.start < endOf(f);
         const [x, y] = pts.at(-1), d = roundedPath(pts);
         links += `<g class="link${sel ? ' sel' : ''}${bad ? ' bad' : ''}" data-from="${esc(id)}" data-to="${esc(t.id)}">
-          <title>${esc(t.name)} depends on ${esc(f.name)}${bad ? ', but starts before it finishes' : ''}</title>
+          <title>${esc(t.name)} depends on ${esc(f.name)}${bad ? ', but starts before it finishes' : ''}&#10;Click to select, then ✕ to remove</title>
           <path class="hit" d="${d}"/><path class="line" d="${d}"/><path class="tip" d="M${x} ${y}l-7 -4v8z"/></g>`;
         if (sel) {
           const len = (k) => Math.hypot(pts[k + 1][0] - pts[k][0], pts[k + 1][1] - pts[k][1]);
@@ -567,15 +595,15 @@
         const name = t.name + (t.who ? ` · ${t.who}` : ''), inside = textW(name, '13px') + 14 <= w;
         const e = Math.min(EDGE, w / 4), stroke = over ? (drag.problem ? '#dc2626' : '#16a34a') : c[2];
         bars += `<g class="task${sel ? ' sel' : ''}" data-id="${esc(t.id)}">
-          <title>${esc(name)}&#10;${short(t.start)} – ${short(endOf(t) - 1)}, ${t.days} day${t.days === 1 ? '' : 's'}, ${t.progress}% done</title>
+          <title>${esc(name)}&#10;${short(t.start)} – ${short(endOf(t) - 1)}, ${t.days} day${t.days === 1 ? '' : 's'}, ${t.progress}% done&#10;Click to edit, drag to move</title>
           <rect x="${x - DOT - 8}" y="${y + BAR / 2 - 8}" width="${w + 2 * DOT + 16}" height="16" fill="transparent" pointer-events="${drag ? 'none' : 'all'}"/>
           <rect x="${x + 0.5}" y="${y}" width="${Math.max(1, w - 1)}" height="${BAR}" rx="2" fill="${c[0]}"/>
           ${t.progress ? `<rect x="${x + 0.5}" y="${y}" width="${Math.max(1, (w - 1) * t.progress / 100)}" height="${BAR}" rx="2" fill="${c[1]}"/>` : ''}
           <rect x="${x + 0.5}" y="${y + 0.5}" width="${Math.max(1, w - 1)}" height="${BAR - 1}" rx="2" fill="none" stroke="${stroke}" stroke-width="1"/>
           <text x="${inside ? x + 7 : x + w + 2 * DOT + 4}" y="${y + BAR / 2 + 4.5}" font-size="13" fill="#111827" pointer-events="none">${esc(name)}</text>
-          <rect class="edge" data-part="left" x="${x}" y="${y}" width="${e}" height="${BAR}" fill="transparent"/>
-          <rect class="edge" data-part="right" x="${x + w - e}" y="${y}" width="${e}" height="${BAR}" fill="transparent"/>
-          ${[['in', x - DOT], ['out', x + w + DOT]].map(([k, cx]) => `<g class="dot" data-part="${k}"><circle cx="${cx}" cy="${y + BAR / 2}" r="8" fill="transparent"/><circle cx="${cx}" cy="${y + BAR / 2}" r="5" fill="white" stroke="#2563eb" stroke-width="2"/></g>`).join('')}
+          <rect class="edge" data-part="left" x="${x}" y="${y}" width="${e}" height="${BAR}" fill="transparent"><title>Drag to change the start</title></rect>
+          <rect class="edge" data-part="right" x="${x + w - e}" y="${y}" width="${e}" height="${BAR}" fill="transparent"><title>Drag to change the length</title></rect>
+          ${[['in', x - DOT], ['out', x + w + DOT]].map(([k, cx]) => `<g class="dot" data-part="${k}"><title>Drag to another task to connect them</title><circle cx="${cx}" cy="${y + BAR / 2}" r="8" fill="transparent"/><circle cx="${cx}" cy="${y + BAR / 2}" r="5" fill="white" stroke="#2563eb" stroke-width="2"/></g>`).join('')}
         </g>`;
       });
       if (drag?.kind === 'link' && drag.to) {
@@ -742,15 +770,10 @@
     $('pClose').onclick = () => { closePop(); renderMarks(); };
 
     // ---------- Task list ----------
-    $('list').addEventListener('input', (e) => {
-      const t = byId(e.target.closest('.lrow').dataset.id);
-      if (applyField(t, e.target.matches('.name') ? 'pName' : 'pDays', e.target.value)) renderMarks();
+    $('list').addEventListener('click', (e) => {
+      const row = e.target.closest('.lrow');
+      if (row && !e.target.matches('.grip')) openPop(row.dataset.id, e.pointerType !== 'touch'); // on touch, don't bring up the keyboard
     });
-    // No list re-render here: it would drop the focus that is moving to the next field
-    $('list').addEventListener('change', () => { commit(); renderBars(); });
-    $('list').addEventListener('focusout', () => setTimeout(() => { if (!drag) syncList(); }));
-    $('list').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('input')) e.target.blur(); });
-    $('list').addEventListener('click', (e) => { if (e.target.matches('.edit')) openPop(e.target.closest('.lrow').dataset.id); });
 
     // ---------- Dragging ----------
     // Each move starts over from the snapshot, so tasks that were pushed come back when you drag back
@@ -893,6 +916,7 @@
     // ---------- Keyboard ----------
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
+        if (!$('menu').hidden) { closeMenu(); $('projBtn').focus(); return; }
         if (drag) endDrag(true);
         else { closePop(); selLink = null; renderMarks(); }
         return;
@@ -927,13 +951,36 @@
     $('zoom').onclick = (e) => { if (e.target.dataset.z) setZoom(e.target.dataset.z); };
     $('auto').onchange = () => { P.auto = $('auto').checked; normalize(); finishEdit(); };
     $('skip').onchange = () => { P.skip = $('skip').checked; normalize(); finishEdit(); };
-    $('projName').oninput = () => { P.name = $('projName').value; };
+    function closeMenu() {
+      if ($('menu').contains(document.activeElement)) document.activeElement.blur(); // commits a half-typed name
+      $('menu').hidden = true;
+      $('projBtn').setAttribute('aria-expanded', false);
+    }
+    function openMenu() {
+      closePop();
+      renderMarks();
+      $('menu').hidden = false;
+      $('projBtn').setAttribute('aria-expanded', true);
+    }
+    $('projBtn').onclick = () => { if ($('menu').hidden) openMenu(); else closeMenu(); };
+    document.addEventListener('pointerdown', (e) => { if (!$('menu').hidden && !e.target.closest('#proj')) closeMenu(); });
+    $('projName').oninput = () => { P.name = $('projName').value; renderBars(); };
     $('projName').onchange = () => { commit(); renderBars(); };
-    $('projName').onkeydown = (e) => { if (e.key === 'Enter') e.target.blur(); };
-    $('projSel').onchange = () => { store.cur = $('projSel').value; useStore(store); persist(); openView(); };
+    $('projName').onkeydown = (e) => { if (e.key === 'Enter') { closeMenu(); $('projBtn').focus(); e.preventDefault(); } };
+    $('projList').onclick = (e) => {
+      const id = e.target.dataset.id;
+      if (!id) return;
+      closeMenu();
+      if (id === P.id) return;
+      store.cur = id;
+      useStore(store);
+      persist();
+      openView();
+    };
     function addProject(p) { store.projects.push(p); store.cur = p.id; useStore(store); commit(); openView(); }
     $('projNew').onclick = () => { addProject(newProject('New project')); $('projName').select(); };
     $('projDel').onclick = () => {
+      closeMenu();
       const name = P.name;
       store.projects = store.projects.filter((p) => p !== P);
       if (!store.projects.length) store.projects.push(newProject('New project'));
@@ -951,6 +998,7 @@
       return [['ID', 'Task', 'Start', 'End', 'Days', 'Who', 'Done %', 'Color', 'Depends on'], ...rows].map((r) => r.map(q).join(',')).join('\r\n') + '\r\n';
     }
     $('csvOut').onclick = () => {
+      closeMenu();
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob(['﻿' + toCsv()], { type: 'text/csv' })); // the BOM tells Excel it's UTF-8
       a.download = `${(P.name || 'gantt').replace(/[\\/:*?"<>|]+/g, '-')}.csv`;
@@ -1042,7 +1090,7 @@
         toast(`Could not open ${file.name}. ${err.message}`);
       }
     }
-    $('csvIn').onclick = () => $('file').click();
+    $('csvIn').onclick = () => { closeMenu(); $('file').click(); };
     $('file').onchange = () => { openCsv($('file').files[0]); $('file').value = ''; };
     const hasFile = (e) => e.dataTransfer?.types.includes('Files');
     document.addEventListener('dragover', (e) => { if (hasFile(e)) { e.preventDefault(); document.body.classList.add('dropping'); } });
@@ -1072,6 +1120,7 @@
     });
 
     try { const z = localStorage.getItem(ZKEY); if (ZOOM[z]) zoom = z; } catch { /* keep the default */ }
+    $('hint').textContent = matchMedia('(hover: none)').matches ? 'Tap + Task to add a task' : 'Drag on the calendar to add a task';
     useStore(load());
     persist();
     openView();
