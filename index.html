@@ -72,9 +72,8 @@
     }
     #menu[hidden] { display: none; }
     #menu hr { border: none; border-top: 1px solid #e5e7eb; margin: 0.4rem 0; }
-    #menu button, #menu label { display: block; width: 100%; padding: 0.3rem 0.5rem; border: none; border-radius: 4px; background: none; font-size: 0.9rem; text-align: left; cursor: pointer; }
-    #menu button:hover, #menu label:hover { background: #f3f4f6; }
-    #menu label input { vertical-align: -1px; margin-right: 0.3rem; }
+    #menu button { display: block; width: 100%; padding: 0.3rem 0.5rem; border: none; border-radius: 4px; background: none; font-size: 0.9rem; text-align: left; cursor: pointer; }
+    #menu button:hover { background: #f3f4f6; }
     #projName { width: 100%; border: 1px solid #d1d5db; border-radius: 4px; padding: 0.3rem 0.45rem; }
     #projList { margin-top: 0.4rem; }
     #projList button { overflow: hidden; text-overflow: ellipsis; }
@@ -135,8 +134,6 @@
     .link { cursor: pointer; }
     .link .line { fill: none; stroke: #6b7280; stroke-width: 1.5; }
     .link .tip { fill: #6b7280; }
-    .link.bad .line { stroke: #dc2626; stroke-dasharray: 4 3; }
-    .link.bad .tip { fill: #dc2626; }
     .link:hover .line, .link.sel .line { stroke: #2563eb; stroke-width: 2.5; }
     .link:hover .tip, .link.sel .tip { fill: #2563eb; }
     .link .hit { fill: none; stroke: transparent; stroke-width: 12; pointer-events: stroke; }
@@ -206,16 +203,13 @@
 <body>
   <div class="bar">
     <div id="proj">
-      <button id="projBtn" aria-expanded="false" aria-controls="menu" title="Projects, scheduling and CSV"><span></span><span aria-hidden="true">▾</span></button>
+      <button id="projBtn" aria-expanded="false" aria-controls="menu" title="Projects and CSV"><span></span><span aria-hidden="true">▾</span></button>
       <div id="menu" hidden>
         <input id="projName" aria-label="Project name" title="Rename this project" spellcheck="false">
         <div id="projList" role="group" aria-label="Switch project"></div>
         <hr>
         <button id="projNew">New project</button>
         <button id="projDel">Delete this project</button>
-        <hr>
-        <label title="A task never starts before the tasks it depends on finish; later tasks are pushed"><input type="checkbox" id="auto"> Push dependent tasks</label>
-        <label title="Durations count Monday to Friday only"><input type="checkbox" id="skip"> Skip weekends</label>
         <hr>
         <button id="csvIn" title="Loads the file as a new project">Open CSV…</button>
         <button id="csvOut">Save CSV</button>
@@ -252,17 +246,17 @@
 
   <script type="module">
     const $ = (id) => document.getElementById(id);
-    const ROW = 36, HEAD = 48, BAR = 31, EDGE = 8, DOT = 9; // BAR: the row less its 1px line and 2px margins
+    const ROW = 36, HEAD = 48, BAR = 31, EDGE = 8; // BAR: the row less its 1px line and 2px margins
     const ZOOM = { day: 34, week: 14, month: 4 }; // px per day
     const MAX_DAYS = 3650;
-    // [left to do, done, outline]
+    // Dark enough for white text
     const COLORS = {
-      blue: ['#dbeafe', '#93c5fd', '#3b82f6'],
-      green: ['#d1fae5', '#6ee7b7', '#10b981'],
-      red: ['#fee2e2', '#fca5a5', '#ef4444'],
-      amber: ['#fef3c7', '#fcd34d', '#d97706'],
-      purple: ['#ede9fe', '#c4b5fd', '#8b5cf6'],
-      gray: ['#f3f4f6', '#d1d5db', '#6b7280'],
+      blue: '#4169e1',
+      green: '#228b22',
+      red: '#c8324a',
+      amber: '#b8690a',
+      purple: '#8040c8',
+      gray: '#64748b',
     };
     const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
     const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -297,7 +291,7 @@
     const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
     const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
-    const newProject = (name) => ({ id: uid(), name, auto: true, skip: true, tasks: [] });
+    const newProject = (name) => ({ id: uid(), name, tasks: [] });
 
     function demo() {
       const p = newProject('Website launch');
@@ -317,10 +311,17 @@
       return p;
     }
 
+    // Projects saved when weekends and pushing were options: keep the dates where the rules allow
+    function upgrade(p) {
+      if (p.skip === false) for (const t of p.tasks) t.days = Math.max(1, countDays(t.start, t.start + t.days));
+      if (p.skip === false || p.auto === false) normalize(p);
+      delete p.skip;
+      delete p.auto;
+    }
     function load() {
       try {
         const s = JSON.parse(localStorage.getItem(KEY));
-        if (s && Array.isArray(s.projects) && s.projects.length) return s;
+        if (s && Array.isArray(s.projects) && s.projects.length) { s.projects.forEach(upgrade); return s; }
       } catch { /* unreadable or blocked storage: start fresh */ }
       const p = demo();
       return { cur: p.id, projects: [p] };
@@ -358,30 +359,46 @@
     }
 
     // ---------- Scheduling ----------
-    const isOff = (n, p = P) => p.skip && isWeekend(n);
-    function snap(n, p = P) { while (isOff(n, p)) n++; return n; }
+    // Weekends are never worked: they don't count, and nothing starts on them
+    function snap(n) { while (isWeekend(n)) n++; return n; }
     // Exclusive end: the day after the last day worked
-    function endOf(t, p = P) {
+    function endOf(t) {
       let n = t.start, left = t.days;
-      while (true) { if (!isOff(n, p) && --left <= 0) return n + 1; n++; }
+      while (true) { if (!isWeekend(n) && --left <= 0) return n + 1; n++; }
     }
-    function countDays(a, b, p = P) { let c = 0; for (let n = a; n < b; n++) if (!isOff(n, p)) c++; return c; }
+    function countDays(a, b) { let c = 0; for (let n = a; n < b; n++) if (!isWeekend(n)) c++; return c; }
 
-    // Starts land on working days and, when pushing is on, after everything the task depends on
+    // The start that makes a task of so many days finish at an (exclusive) end
+    function startFor(end, days) { let n = end; while (days > 0) if (!isWeekend(--n)) days--; return n; }
+
+    // Starts land on working days. A task may overlap the tasks it depends on, but it can't finish before they do:
+    // it is pushed until it finishes with the last of them
     function normalize(p = P) {
       const map = new Map(p.tasks.map((t) => [t.id, t])), done = new Set();
       const visit = (t) => {
         if (done.has(t.id)) return;
         done.add(t.id);
+        let min = -Infinity;
         for (const id of t.deps) {
           const d = map.get(id);
           visit(d);
-          if (p.auto) t.start = Math.max(t.start, endOf(d, p));
+          min = Math.max(min, endOf(d));
         }
-        t.start = snap(t.start, p);
+        t.start = snap(t.start);
+        if (endOf(t) < min) t.start = startFor(min, t.days);
       };
       p.tasks.forEach(visit);
     }
+    // Of the tasks it depends on, the one that finishes last
+    const lastDep = (t) => t.deps.map(byId).reduce((m, d) => (m && endOf(m) >= endOf(d) ? m : d), null);
+    // Changes the length from the end, no shorter than the tasks it depends on allow (rather than pushing the start)
+    function setEnd(t, end) {
+      const d = lastDep(t);
+      t.days = clamp(countDays(t.start, d ? Math.max(end, endOf(d)) : end), 1, MAX_DAYS);
+      normalize();
+    }
+    const setDays = (t, days) => setEnd(t, endOf({ start: t.start, days: clamp(days, 1, MAX_DAYS) }));
+    function sayWhy(t) { const d = lastDep(t); if (d) toast(`"${t.name}" depends on "${d.name}", so it can't finish before ${short(endOf(d) - 1)}`); }
     function dependsOn(a, b, tasks = P.tasks) { // does a wait for b, directly or not?
       const map = new Map(tasks.map((t) => [t.id, t])), seen = new Set(), todo = [a];
       while (todo.length) {
@@ -435,8 +452,6 @@
       const html = store.projects.map((p) => `<button data-id="${esc(p.id)}"${p === P ? ' aria-current="true"' : ''}>${esc(p.name || 'Untitled')}</button>`).join('');
       if ($('projList').dataset.html !== html) { $('projList').innerHTML = html; $('projList').dataset.html = html; }
       $('projList').hidden = store.projects.length < 2; // nothing to switch to
-      $('auto').checked = P.auto;
-      $('skip').checked = P.skip;
       for (const b of $('zoom').children) b.setAttribute('aria-pressed', b.dataset.z === zoom);
       document.title = `${P.name || 'Untitled'} | Project Planner`;
     }
@@ -533,15 +548,19 @@
       const roomy = x2 - x1 >= 2 * s, xl = x2 - s - 4;
       const down = roomy ? x1 + s : xl; // where a line from the right side would run down
       const hidden = P.tasks.slice(Math.min(i, j) + 1, Math.max(i, j)).some((t) => X(t.start) < down && down < X(endOf(t)));
-      // The next task starts right after, or the line would go under a task in between:
-      // out of the bottom (or top) of the last day, with a single turn
-      const x = x1 - Math.min(Math.max(px() / 2, s), (x1 - X(from.start)) / 2); // at least 10px back, to fit the arrowhead
-      if ((x2 === x1 || hidden) && x2 - x >= 7) return [[x, i * ROW + (ROW - 1 - BAR) / 2 + (dir > 0 ? BAR : 0)], [x, y2], [x2, y2]];
+      // The next task starts right after or overlaps, or the line would go under a task in between:
+      // out of the bottom (or top) of the bar, the day before, with a single turn
+      const x0 = Math.min(x1, x2);
+      const x = x0 - Math.min(Math.max(px() / 2, s), (x0 - X(from.start)) / 2); // at least 10px back, to fit the arrowhead
+      if ((x2 <= x1 || hidden) && x > X(from.start) && x2 - x >= 7) return [[x, i * ROW + (ROW - 1 - BAR) / 2 + (dir > 0 ? BAR : 0)], [x, y2], [x2, y2]];
       // Otherwise out of the right side
       if (roomy) return [[x1, y1], [down, y1], [down, y2], [x2, y2]];
       const ym = y1 + dir * ROW / 2; // no room: go around right next to the first task, then straight to the row
       return [[x1, y1], [x1 + s, y1], [x1 + s, ym], [xl, ym], [xl, y2], [x2, y2]];
     }
+
+    // The dots sit half on the bar; on a very short bar they move out, to leave some of it to grab
+    const dotOut = (w) => clamp(12 - w / 2, 0, 9);
 
     function renderMarks() {
       const row = new Map(P.tasks.map((t, i) => [t.id, i]));
@@ -552,10 +571,9 @@
       for (const [id, t] of deps) {
         const f = byId(id), pts = linkPoints(f, t, row.get(id), row.get(t.id));
         const sel = selLink && selLink.from === id && selLink.to === t.id;
-        const bad = t.start < endOf(f);
         const [x, y] = pts.at(-1), d = roundedPath(pts);
-        links += `<g class="link${sel ? ' sel' : ''}${bad ? ' bad' : ''}" data-from="${esc(id)}" data-to="${esc(t.id)}">
-          <title>${esc(t.name)} depends on ${esc(f.name)}${bad ? ', but starts before it finishes' : ''}&#10;Click to select, then ✕ to remove</title>
+        links += `<g class="link${sel ? ' sel' : ''}" data-from="${esc(id)}" data-to="${esc(t.id)}">
+          <title>${esc(t.name)} depends on ${esc(f.name)}&#10;Click to select, then ✕ to remove</title>
           <path class="hit" d="${d}"/><path class="line" d="${d}"/><path class="tip" d="M${x} ${y}l-7 -4v8z"/></g>`;
         if (sel) {
           const len = (k) => Math.hypot(pts[k + 1][0] - pts[k][0], pts[k + 1][1] - pts[k][1]);
@@ -567,22 +585,21 @@
       P.tasks.forEach((t, i) => {
         const x = X(t.start), w = X(endOf(t)) - x, y = i * ROW + (ROW - 1 - BAR) / 2, c = COLORS[t.color] || COLORS.blue;
         const sel = t.id === selTask, over = drag?.kind === 'link' && drag.over === t.id;
-        const name = t.name + (t.who ? ` · ${t.who}` : ''), inside = textW(name, '13px') + 14 <= w;
-        const e = Math.min(EDGE, w / 4), stroke = over ? (drag.problem ? '#dc2626' : '#16a34a') : c[2];
+        const name = t.name + (t.who ? ` · ${t.who}` : ''), inside = textW(name, '13px') + 18 <= w, out = dotOut(w);
+        const e = Math.min(EDGE, w / 4);
         bars += `<g class="task${sel ? ' sel' : ''}" data-id="${esc(t.id)}">
           <title>${esc(name)}&#10;${short(t.start)} – ${short(endOf(t) - 1)}, ${t.days} day${t.days === 1 ? '' : 's'}, ${t.progress}% done&#10;Click to edit, drag to move</title>
-          <rect x="${x - DOT - 8}" y="${y + BAR / 2 - 8}" width="${w + 2 * DOT + 16}" height="16" fill="transparent" pointer-events="${drag ? 'none' : 'all'}"/>
-          <rect x="${x + 0.5}" y="${y}" width="${Math.max(1, w - 1)}" height="${BAR}" rx="2" fill="${c[0]}"/>
-          ${t.progress ? `<rect x="${x + 0.5}" y="${y}" width="${Math.max(1, (w - 1) * t.progress / 100)}" height="${BAR}" rx="2" fill="${c[1]}"/>` : ''}
-          <rect x="${x + 0.5}" y="${y + 0.5}" width="${Math.max(1, w - 1)}" height="${BAR - 1}" rx="2" fill="none" stroke="${stroke}" stroke-width="1"/>
-          <text x="${inside ? x + 7 : x + w + 2 * DOT + 4}" y="${y + BAR / 2 + 4.5}" font-size="13" fill="#111827" pointer-events="none">${esc(name)}</text>
+          <rect x="${x - out - 8}" y="${y + BAR / 2 - 8}" width="${w + 2 * out + 16}" height="16" fill="transparent" pointer-events="${drag ? 'none' : 'all'}"/>
+          <rect x="${x + 0.5}" y="${y}" width="${Math.max(1, w - 1)}" height="${BAR}" rx="2" fill="${c}"/>
+          ${over ? `<rect x="${x + 0.5}" y="${y + 0.5}" width="${Math.max(1, w - 1)}" height="${BAR - 1}" rx="2" fill="none" stroke="${drag.problem ? '#dc2626' : '#16a34a'}" stroke-width="3"/>` : ''}
+          <text x="${inside ? x + 10 : x + w + out + 12}" y="${y + BAR / 2 + 4.5}" font-size="13" fill="${inside ? 'white' : '#111827'}" pointer-events="none">${esc(name)}</text>
           <rect class="edge" data-part="left" x="${x}" y="${y}" width="${e}" height="${BAR}" fill="transparent"><title>Drag to change the start</title></rect>
           <rect class="edge" data-part="right" x="${x + w - e}" y="${y}" width="${e}" height="${BAR}" fill="transparent"><title>Drag to change the length</title></rect>
-          ${[['in', x - DOT], ['out', x + w + DOT]].map(([k, cx]) => `<g class="dot" data-part="${k}"><title>Drag to another task to connect them</title><circle cx="${cx}" cy="${y + BAR / 2}" r="8" fill="transparent"/><circle cx="${cx}" cy="${y + BAR / 2}" r="5" fill="white" stroke="#2563eb" stroke-width="2"/></g>`).join('')}
+          ${[['in', x - out], ['out', x + w + out]].map(([k, cx]) => `<g class="dot" data-part="${k}"><title>Drag to another task to connect them</title><circle cx="${cx}" cy="${y + BAR / 2}" r="8" fill="transparent"/><circle cx="${cx}" cy="${y + BAR / 2}" r="5" fill="white" stroke="#6b7280" stroke-width="2"/></g>`).join('')}
         </g>`;
       });
       if (drag?.kind === 'link' && drag.to) {
-        const t = byId(drag.id), x = drag.part === 'out' ? X(endOf(t)) + DOT : X(t.start) - DOT;
+        const t = byId(drag.id), a = X(t.start), b = X(endOf(t)), x = drag.part === 'out' ? b + dotOut(b - a) : a - dotOut(b - a);
         top += `<path d="M${x} ${midY(row.get(t.id))}L${drag.to}" stroke="${drag.over && drag.problem ? '#dc2626' : '#2563eb'}" stroke-width="2" stroke-dasharray="5 3" pointer-events="none"/><circle cx="${drag.to[0]}" cy="${drag.to[1]}" r="4" fill="#2563eb" pointer-events="none"/>`;
       }
       $('marks').innerHTML = links + bars + top;
@@ -661,13 +678,12 @@
     function setStart(t, n) {
       t.start = n;
       normalize();
-      const why = t.start > snap(n) && t.deps.map(byId).find((d) => endOf(d) > snap(n));
-      if (why) toast(`"${t.name}" depends on "${why.name}", so it can't start before ${short(t.start)}`);
+      if (t.start > snap(n)) sayWhy(t);
     }
 
     // ---------- Task editor ----------
     const FIELDS = ['pName', 'pStart', 'pEnd', 'pDays', 'pWho', 'pProg'];
-    $('pColors').innerHTML = Object.entries(COLORS).map(([k, c]) => `<button data-c="${k}" aria-label="${k}" title="${k}" style="background:${c[1]};border-color:${c[2]}"></button>`).join('');
+    $('pColors').innerHTML = Object.entries(COLORS).map(([k, c]) => `<button data-c="${k}" aria-label="${k}" title="${k}" style="background:${c};border-color:${c}"></button>`).join('');
 
     function openPop(id, fresh = false) {
       selTask = id;
@@ -715,13 +731,12 @@
       else if (f === 'pDays') {
         const n = Math.round(+v);
         if (!v || !(n >= 1)) return false;
-        t.days = Math.min(n, MAX_DAYS);
-        normalize();
+        setDays(t, n);
       } else {
         const n = parseDay(v);
         if (n === null) return false;
         if (f === 'pStart') setStart(t, n);
-        else { t.days = clamp(countDays(t.start, n + 1), 1, MAX_DAYS); normalize(); }
+        else setEnd(t, n + 1);
       }
       return true;
     }
@@ -730,7 +745,9 @@
       if (typed) $(f).addEventListener('input', () => { const t = byId(selTask); if (t && applyField(t, f, $(f).value)) renderMarks(); });
       $(f).addEventListener('change', () => {
         const t = byId(selTask);
-        if (!t || !applyField(t, f, $(f).value)) return;
+        const v = $(f).value;
+        if (!t || !applyField(t, f, v)) return;
+        if ((f === 'pDays' && t.days > Math.round(+v)) || (f === 'pEnd' && endOf(t) - 1 > parseDay(v) && t.days > 1)) sayWhy(t);
         finishEdit();
         placePop();
       });
@@ -813,13 +830,10 @@
       } else if (d.kind === 'row') {
         moveRow(d.id, y);
       } else if (d.kind === 'right') {
-        t.days = clamp(countDays(t.start, endOf(t) + by), 1, MAX_DAYS);
-        normalize();
+        setEnd(t, endOf(t) + by);
       } else if (d.kind === 'left') {
         const end = endOf(t);
-        let s = t.start + by;
-        if (P.auto) s = Math.max(s, ...t.deps.map((id) => endOf(byId(id))));
-        t.start = Math.min(snap(s), end - 1);
+        t.start = Math.min(snap(t.start + by), end - 1);
         t.days = clamp(countDays(t.start, end), 1, MAX_DAYS);
         normalize();
       } else if (d.kind === 'create') {
@@ -903,8 +917,8 @@
       } else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && selTask) {
         e.preventDefault();
         const t = byId(selTask), by = e.key === 'ArrowLeft' ? -1 : 1;
-        if (e.shiftKey) { t.days = clamp(t.days + by, 1, MAX_DAYS); normalize(); }
-        else { let n = t.start + by; while (isOff(n)) n += by; setStart(t, n); }
+        if (e.shiftKey) setDays(t, t.days + by);
+        else { let n = t.start + by; while (isWeekend(n)) n += by; setStart(t, n); }
         finishEdit();
         placePop();
       }
@@ -914,8 +928,6 @@
     $('add').onclick = () => addTask(today(), 3);
     $('today').onclick = () => scrollToDay(today());
     $('zoom').onclick = (e) => { if (e.target.dataset.z) setZoom(e.target.dataset.z); };
-    $('auto').onchange = () => { P.auto = $('auto').checked; normalize(); finishEdit(); };
-    $('skip').onchange = () => { P.skip = $('skip').checked; normalize(); finishEdit(); };
     function closeMenu() {
       if ($('menu').contains(document.activeElement)) document.activeElement.blur(); // commits a half-typed name
       $('menu').hidden = true;
@@ -1018,11 +1030,10 @@
         };
         return { t, end: end !== null && end >= start ? end : null, key: get('id') || String(i + 1), deps: get('deps'), dated: !!get('start') };
       });
-      // Weekends are skipped unless the dates say they are worked
-      p.skip = raw.every(({ t, end, dated }) => !(dated && isWeekend(t.start)) &&
-        (end === null || (t.days ? countDays(t.start, end + 1, p) === t.days : !isWeekend(end))));
+      const moved = raw.filter(({ t, dated }) => dated && isWeekend(t.start)).length;
       for (const { t, end } of raw) {
-        if (!t.days) t.days = end === null ? 1 : clamp(countDays(t.start, end + 1, p), 1, MAX_DAYS);
+        // The end date wins over the days, which may have been counted with weekends
+        t.days = end === null ? t.days || 1 : clamp(countDays(t.start, end + 1), 1, MAX_DAYS);
         p.tasks.push(t);
       }
       const find = (k) => raw.find((r) => r.key === k) || raw.find((r) => r.t.name.toLowerCase() === k.toLowerCase());
@@ -1036,13 +1047,13 @@
           else if (!r.t.deps.includes(d.id)) r.t.deps.push(d.id);
         }
       }
-      // Keep the file's dates: only push if nothing would move
-      const map = new Map(p.tasks.map((t) => [t.id, t]));
-      p.auto = p.tasks.every((t) => t.deps.every((d) => t.start >= endOf(map.get(d), p)));
+      const starts = p.tasks.map((t) => snap(t.start));
       normalize(p);
+      const pushed = p.tasks.filter((t, i) => t.start !== starts[i]).length;
       if (noDate) notes.push(`${noDate} unreadable start date${noDate > 1 ? 's' : ''} set to today`);
+      if (moved) notes.push(`${moved} weekend start${moved > 1 ? 's' : ''} moved to Monday`);
       if (badDeps) notes.push(`${badDeps} unknown or looping dependenc${badDeps > 1 ? 'ies' : 'y'} left out`);
-      if (!p.auto) notes.push('some tasks start before what they depend on (red arrows), so pushing is off');
+      if (pushed) notes.push(`${pushed} task${pushed > 1 ? 's' : ''} moved later, to not finish before what they depend on`);
       return { p, notes };
     }
     async function openCsv(file) {

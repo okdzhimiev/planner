@@ -14,8 +14,8 @@ Drag-and-drop Gantt chart in a single HTML file.
 - **Connect tasks:** drag from the dot at a bar's end to another bar. Connections that would make a loop are refused.
 - **Remove a connection:** click the arrow, then its ✕ or press Delete.
 - **Edit:** click a bar to change its name, dates, person, % done, color and dependencies.
-- **Push dependent tasks:** when a task slips, the tasks that depend on it move too. With this off, conflicts show as red dashed arrows.
-- **Skip weekends:** durations count Monday to Friday only.
+- **Dependent tasks are pushed:** a task may overlap the tasks it depends on, but it can't finish before they do. When one of them slips, it moves later as needed.
+- **Weekends are skipped:** durations count Monday to Friday only.
 - **Several projects**, and zooming by days, weeks or months.
 - **Keyboard**, with a task selected: ← → moves it, Shift+← → changes its length, Delete removes it.
 
