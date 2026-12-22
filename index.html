@@ -10,7 +10,7 @@
   <meta name="description" content="Drag-and-drop Gantt chart in a single HTML file. Task dependencies, CSV import/export, no server, no sign-up.">
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    :root { --list: 290px; --row: 36px; --head: 48px; }
+    :root { --list: 290px; --row: 48px; --prow: 30px; --head: 48px; }
     body {
       font-family: system-ui, -apple-system, sans-serif;
       background: #fafafa;
@@ -74,10 +74,39 @@
     #menu hr { border: none; border-top: 1px solid #e5e7eb; margin: 0.4rem 0; }
     #menu button { display: block; width: 100%; padding: 0.3rem 0.5rem; border: none; border-radius: 4px; background: none; font-size: 0.9rem; text-align: left; cursor: pointer; }
     #menu button:hover { background: #f3f4f6; }
-    #projName { width: 100%; border: 1px solid #d1d5db; border-radius: 4px; padding: 0.3rem 0.45rem; }
-    #projList { margin-top: 0.4rem; }
-    #projList button { overflow: hidden; text-overflow: ellipsis; }
-    #projList button[aria-current] { background: #dbeafe; font-weight: 600; }
+    #menu p { padding: 0.1rem 0.5rem 0.3rem; font-size: 0.8rem; color: #4b5563; }
+    #projList > div { display: flex; align-items: center; border-radius: 4px; }
+    #projList > div.on { background: #dbeafe; }
+    #projList input { flex: none; width: 1rem; height: 1rem; margin-left: 0.5rem; cursor: pointer; }
+    #projList .open { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+    #projList .on .open { font-weight: 600; }
+    #projList .edit { width: auto; color: #4b5563; }
+
+    dialog {
+      margin: auto;
+      width: 400px;
+      max-width: calc(100vw - 16px);
+      border: 1px solid #d1d5db;
+      border-radius: 8px;
+      box-shadow: 0 6px 24px rgba(0,0,0,0.18);
+      padding: 1.1rem;
+      color: #111;
+    }
+    dialog::backdrop { background: rgba(17,24,39,0.35); }
+    dialog h2 { font-size: 1.15rem; margin-bottom: 0.7rem; }
+    dialog form { display: grid; gap: 0.8rem; font-size: 0.9rem; }
+    dialog [hidden] { display: none !important; }
+    dialog .field { display: grid; gap: 0.2rem; }
+    dialog input:not([type="radio"], [type="checkbox"]), dialog select { width: 100%; min-width: 0; border: 1px solid #d1d5db; border-radius: 6px; padding: 0.35rem 0.5rem; background: white; }
+    dialog fieldset { border: none; display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+    dialog legend { margin-bottom: 0.2rem; }
+    dialog .card { display: block; border: 1px solid #d1d5db; border-radius: 6px; padding: 0.5rem 0.6rem; cursor: pointer; }
+    dialog .card:has(:checked) { border-color: #3b82f6; background: #eff6ff; }
+    dialog .card small { display: block; color: #4b5563; }
+    dialog .two { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+    dialog .end { display: flex; gap: 0.5rem; }
+    dialog .end span { flex: 1; }
+    #dDel { color: #b91c1c; }
     .seg { display: inline-flex; }
     .seg button { border-radius: 0; margin-left: -1px; }
     .seg button:first-child { border-radius: 4px 0 0 4px; margin-left: 0; }
@@ -113,28 +142,35 @@
       padding: 0 0.3rem;
     }
     #corner { font-size: 0.85rem; color: #374151; align-items: center; }
-    #add { width: 1.4rem; height: 1.4rem; padding: 0; line-height: 1; justify-self: end; } /* above the grips */
+    #add, .lrow .addTo { width: 1.4rem; height: 1.4rem; padding: 0; display: grid; place-content: center; justify-self: end; } /* above the grips */
     .lrow { height: var(--row); border-bottom: 1px solid #d9dce1; cursor: pointer; }
     .lrow:hover { background: #f3f4f6; }
     .lrow.sel { background: #eff6ff; }
     .lrow.dragging { background: #dbeafe; }
     .lrow .grip { color: #9ca3af; cursor: grab; text-align: center; touch-action: none; user-select: none; -webkit-user-select: none; }
     .lrow .start { font-size: 0.85rem; color: #4b5563; white-space: nowrap; }
+    /* The header of a project, when several are shown */
+    .lrow.head { height: var(--prow); grid-template-columns: 1.4rem minmax(0, 1fr) auto; background: #eceef1; cursor: default; }
+    .lrow.head { box-shadow: inset 0 2px #8b929c; } /* a line above each project, as in the calendar */
+    .lrow.head .name { font-weight: 700; }
+    .lrow.head .hide { border: none; background: none; color: #4b5563; padding: 0.1rem 0.4rem; }
+    .several #add { visibility: hidden; } /* each project has its own */
     .lrow .name { border: none; background: none; padding: 0.1rem 0; text-align: left; overflow: hidden; text-overflow: ellipsis; }
 
     #body { cursor: crosshair; }
     .task { cursor: grab; }
     .task * { touch-action: none; } /* on the shapes: it is not inherited from the group */
     .task .edge { cursor: ew-resize; }
-    .task .dot { cursor: crosshair; opacity: 0; }
-    .task:hover .dot, .task.sel .dot { opacity: 1; }
-    body.busy .task:not(.sel) .dot { opacity: 0; }
+    .task .dot { cursor: crosshair; }
+    .task .dot, .task .grip { opacity: 0; }
+    .task:hover :is(.dot, .grip), .task.sel :is(.dot, .grip) { opacity: 1; }
+    body.busy .task:not(.sel) :is(.dot, .grip), body.linking .task .grip { opacity: 0; }
     body.linking .task .dot { opacity: 1; }
-    @media (hover: none) { .task .dot { opacity: 1; } }
+    @media (hover: none) { .task .dot, .task .grip { opacity: 1; } }
     .link { cursor: pointer; }
-    .link .line { fill: none; stroke: #6b7280; stroke-width: 1.5; }
-    .link .tip { fill: #6b7280; }
-    .link:hover .line, .link.sel .line { stroke: #2563eb; stroke-width: 2.5; }
+    .link .line { fill: none; stroke: #9e9e9e; stroke-width: 4; }
+    .link .tip { fill: #9e9e9e; }
+    .link:hover .line, .link.sel .line { stroke: #2563eb; }
     .link:hover .tip, .link.sel .tip { fill: #2563eb; }
     .link .hit { fill: none; stroke: transparent; stroke-width: 12; pointer-events: stroke; }
     #unlink { cursor: pointer; }
@@ -205,14 +241,11 @@
     <div id="proj">
       <button id="projBtn" aria-expanded="false" aria-controls="menu" title="Projects and CSV"><span></span><span aria-hidden="true">▾</span></button>
       <div id="menu" hidden>
-        <input id="projName" aria-label="Project name" title="Rename this project" spellcheck="false">
-        <div id="projList" role="group" aria-label="Switch project"></div>
+        <p id="projTip">Tick projects to see them together</p>
+        <div id="projList" role="group" aria-label="Projects"></div>
         <hr>
-        <button id="projNew">New project</button>
-        <button id="projDel">Delete this project</button>
-        <hr>
+        <button id="projNew">New project…</button>
         <button id="csvIn" title="Loads the file as a new project">Open CSV…</button>
-        <button id="csvOut">Save CSV</button>
       </div>
     </div>
     <span class="gap"></span>
@@ -224,10 +257,10 @@
   </div>
 
   <div id="scroller">
-    <div id="corner"><button id="add" class="main" title="Add a task" aria-label="Add a task">+</button><span>Task</span><span class="wide">Start</span></div>
+    <div id="corner"><button id="add" class="main" title="Add a task" aria-label="Add a task"><svg width="12" height="12" aria-hidden="true"><path d="M6 1V11M1 6H11" stroke="currentColor" stroke-width="2.5"/></svg></button><span>Task</span><span class="wide">Start</span></div>
     <div id="headWrap"><svg id="head"></svg></div>
     <div id="list"></div>
-    <svg id="body"><g id="grid"></g><g id="marks"></g></svg>
+    <svg id="body"><g id="grid"></g><g id="marks"></g><g id="hot" class="link sel" pointer-events="none"></g></svg>
   </div>
   <div id="hint" hidden></div>
 
@@ -242,12 +275,33 @@
     <span class="top">Depends on</span><div id="pDeps"></div>
     <div class="full"><button id="pDel">Delete task</button><button id="pClose">Close</button></div>
   </div>
+  <dialog id="dlg" aria-labelledby="dTitle">
+    <h2 id="dTitle"></h2>
+    <form method="dialog">
+      <label class="field">Name <input id="dName" autocomplete="off" spellcheck="false"></label>
+      <fieldset id="dFrom">
+        <legend>Start with</legend>
+        <label class="card"><input type="radio" name="from" value="empty"> Empty<small>A blank calendar</small></label>
+        <label class="card"><input type="radio" name="from" value="copy"> A copy<small>Tasks of another project</small></label>
+      </fieldset>
+      <div id="dCopy" class="two">
+        <label class="field">Copy from <select id="dSrc"></select></label>
+        <label class="field">First day <input id="dStart" type="date" min="2000-01-01" max="2099-12-31"></label>
+      </div>
+      <label id="dWithRow"><input type="checkbox" id="dWith"> Show it together with what's open now</label>
+      <div class="end">
+        <button type="button" id="dDel">Delete project</button><button type="button" id="dCsv">Save CSV</button>
+        <span></span>
+        <button type="button" id="dCancel">Cancel</button><button id="dOk" class="main"></button>
+      </div>
+    </form>
+  </dialog>
   <div id="toast" role="status" hidden></div>
 
   <script type="module">
     const $ = (id) => document.getElementById(id);
-    const ROW = 36, HEAD = 48, BAR = 31, EDGE = 8; // BAR: the row less its 1px line and 2px margins
-    const ZOOM = { day: 34, week: 14, month: 4 }; // px per day
+    const ROW = 48, PROW = 30, HEAD = 48, BAR = 39, EDGE = 20; // PROW: a project's header; BAR: the row less its 1px line and 4px margins
+    const ZOOM = { day: 48, week: 14, month: 4 }; // px per day
     const MAX_DAYS = 3650;
     // Dark enough for white text
     const COLORS = {
@@ -259,7 +313,6 @@
       gray: '#64748b',
     };
     const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
     // ---------- Dates: whole days since 1970-01-01, so there are no time zones or DST ----------
     const dayNum = (y, m, d) => Date.UTC(y, m, d) / 864e5;
@@ -313,7 +366,7 @@
 
     // Projects saved when weekends and pushing were options: keep the dates where the rules allow
     function upgrade(p) {
-      if (p.skip === false) for (const t of p.tasks) t.days = Math.max(1, countDays(t.start, t.start + t.days));
+      if (p.skip === false) for (const t of p.tasks) setRange(t, t.start, t.start + t.days);
       if (p.skip === false || p.auto === false) normalize(p);
       delete p.skip;
       delete p.auto;
@@ -327,7 +380,8 @@
       return { cur: p.id, projects: [p] };
     }
 
-    let store, saved, P;
+    let store, saved;
+    let P; // the project being edited: one of those shown
     let selTask = null, selLink = null; // a task id; { from, to }
     let zoom = 'day';
     let v0 = null, v1 = null; // first and last (exclusive) day drawn
@@ -341,8 +395,26 @@
     function useStore(s) {
       store = s;
       P = store.projects.find((p) => p.id === store.cur) || store.projects[0];
+      store.shown = (store.shown || []).filter((id) => store.projects.some((p) => p.id === id));
+      if (!store.shown.length) store.shown = [P.id];
+      if (!store.shown.includes(P.id)) P = shown()[0];
       store.cur = P.id;
     }
+    const shown = () => store.projects.filter((p) => store.shown.includes(p.id));
+    const several = () => store.shown.length > 1;
+    // Each row: a task, or only a project for its header (there when several are shown), its top and height
+    function rows() {
+      const R = shown().flatMap((p) => [...(several() ? [{ p, h: PROW }] : []), ...p.tasks.map((t) => ({ p, t, h: ROW }))]);
+      let y = 0;
+      for (const r of R) { r.y = y; y += r.h; }
+      return R;
+    }
+    const bottomOf = (R) => (R.length ? R.at(-1).y + R.at(-1).h : 0);
+    const rowAt = (R, y) => R.find((r) => y >= r.y && y < r.y + r.h);
+    const rowOf = (id) => rows().find((r) => r.t?.id === id);
+    // Editing works on one project: whatever is pressed makes its project the current one. Close the editor first.
+    function activate(p) { P = p; store.cur = p.id; }
+    const activateFor = (id) => activate(shown().find((p) => p.tasks.some((t) => t.id === id)));
     function persist() {
       saved = JSON.stringify(store);
       try {
@@ -359,19 +431,36 @@
     }
 
     // ---------- Scheduling ----------
-    // Weekends are never worked: they don't count, and nothing starts on them
+    // A weekend in the middle of a task is skipped. One it starts or ends on is worked, so those days count:
+    // days has those at the start and the weekdays, tail the weekend days after the last weekday
     function snap(n) { while (isWeekend(n)) n++; return n; }
-    // Exclusive end: the day after the last day worked
-    function endOf(t) {
+    const total = (t) => t.days + (t.tail || 0);
+    function endOf(t) { // exclusive
       let n = t.start, left = t.days;
-      while (true) { if (!isWeekend(n) && --left <= 0) return n + 1; n++; }
+      while (left > 0 && isWeekend(n)) { n++; left--; }
+      while (left > 0) if (!isWeekend(n++)) left--;
+      return n + (t.tail || 0);
     }
-    function countDays(a, b) { let c = 0; for (let n = a; n < b; n++) if (!isWeekend(n)) c++; return c; }
+    function setRange(t, start, end) {
+      let n = start, days = 0;
+      while (n < end && isWeekend(n)) { n++; days++; }
+      t.start = start;
+      t.days = clamp(days + countDays(n, end), 1, MAX_DAYS);
+      t.tail = 0;
+      t.tail = clamp(end - endOf(t), 0, 2);
+    }
+    function moveTo(t, start) { Object.assign(t, { start, days: total(t), tail: 0 }); }
+    function countDays(a, b) { let c = 0; for (let n = a; n < b; n++) if (!isWeekend(n)) c++; return c; } // weekdays
 
-    // The start that makes a task of so many days finish at an (exclusive) end
-    function startFor(end, days) { let n = end; while (days > 0) if (!isWeekend(--n)) days--; return n; }
+    // Moves a task to finish at an (exclusive) end
+    function finishAt(t, end) {
+      let n = end, left = total(t);
+      while (left > 0 && isWeekend(n - 1)) { n--; left--; }
+      while (left > 0) if (!isWeekend(--n)) left--;
+      setRange(t, n, end);
+    }
 
-    // Starts land on working days. A task may overlap the tasks it depends on, but it can't finish before they do:
+    // A task may overlap the tasks it depends on, but it can't finish before they do:
     // it is pushed until it finishes with the last of them
     function normalize(p = P) {
       const map = new Map(p.tasks.map((t) => [t.id, t])), done = new Set();
@@ -384,8 +473,7 @@
           visit(d);
           min = Math.max(min, endOf(d));
         }
-        t.start = snap(t.start);
-        if (endOf(t) < min) t.start = startFor(min, t.days);
+        if (endOf(t) < min) finishAt(t, min);
       };
       p.tasks.forEach(visit);
     }
@@ -394,7 +482,7 @@
     // Changes the length from the end, no shorter than the tasks it depends on allow (rather than pushing the start)
     function setEnd(t, end) {
       const d = lastDep(t);
-      t.days = clamp(countDays(t.start, d ? Math.max(end, endOf(d)) : end), 1, MAX_DAYS);
+      setRange(t, t.start, Math.max(end, t.start + 1, d ? endOf(d) : end));
       normalize();
     }
     const setDays = (t, days) => setEnd(t, endOf({ start: t.start, days: clamp(days, 1, MAX_DAYS) }));
@@ -411,6 +499,7 @@
       return false;
     }
     function linkProblem(from, to) {
+      if (!byId(from) || !byId(to)) return 'Tasks of different projects cannot be connected';
       if (from === to) return 'A task cannot depend on itself';
       if (byId(to).deps.includes(from)) return 'These tasks are already connected';
       if (dependsOn(from, to)) return 'That would make a loop: each task would wait for the other';
@@ -419,9 +508,9 @@
 
     // ---------- Drawing ----------
     function computeRange(reset) {
-      const now = today();
-      const a = Math.min(now, ...P.tasks.map((t) => t.start));
-      const b = Math.max(now, ...P.tasks.map((t) => endOf(t)));
+      const now = today(), tasks = shown().flatMap((p) => p.tasks);
+      const a = Math.min(now, ...tasks.map((t) => t.start));
+      const b = Math.max(now, ...tasks.map((t) => endOf(t)));
       const n0 = monday(a - Math.max(14, Math.ceil(400 / px())));
       const n1 = Math.max(b + Math.ceil(1200 / px()), n0 + Math.ceil($('scroller').clientWidth / px()) + 7);
       const old = v0;
@@ -433,7 +522,7 @@
 
     function render(reset = false) {
       const shift = computeRange(reset);
-      const w = X(v1), h = Math.max((P.tasks.length + 3) * ROW, $('scroller').clientHeight - HEAD);
+      const w = X(v1), h = Math.max(bottomOf(rows()) + 3 * ROW, $('scroller').clientHeight - HEAD);
       $('head').setAttribute('width', w);
       $('head').setAttribute('height', HEAD);
       $('body').setAttribute('width', w);
@@ -447,13 +536,19 @@
     }
 
     function renderBars() { // the toolbars
-      if (document.activeElement !== $('projName')) $('projName').value = P.name;
-      $('projBtn').firstElementChild.textContent = P.name || 'Untitled';
-      const html = store.projects.map((p) => `<button data-id="${esc(p.id)}"${p === P ? ' aria-current="true"' : ''}>${esc(p.name || 'Untitled')}</button>`).join('');
+      const title = several() ? `${store.shown.length} projects` : P.name || 'Untitled', many = store.projects.length > 1;
+      $('projBtn').firstElementChild.textContent = title;
+      document.body.classList.toggle('several', several());
+      const html = store.projects.map((p) => {
+        const on = store.shown.includes(p.id), name = esc(p.name || 'Untitled');
+        return `<div data-id="${esc(p.id)}"${on ? ' class="on"' : ''}>
+          ${many ? `<input type="checkbox" aria-label="Show ${name}"${on ? ' checked' : ''}${on && !several() ? ' disabled' : ''}>` : ''}
+          <button class="open" title="${many ? 'Show only this project' : ''}">${name}</button><button class="edit" title="Rename, save as CSV or delete" aria-label="Edit ${name}">⋯</button></div>`;
+      }).join('');
       if ($('projList').dataset.html !== html) { $('projList').innerHTML = html; $('projList').dataset.html = html; }
-      $('projList').hidden = store.projects.length < 2; // nothing to switch to
+      $('projTip').hidden = !many;
       for (const b of $('zoom').children) b.setAttribute('aria-pressed', b.dataset.z === zoom);
-      document.title = `${P.name || 'Untitled'} | Project Planner`;
+      document.title = `${title} | Project Planner`;
     }
 
     function renderGrid(w, h) {
@@ -464,7 +559,6 @@
         if (first) s += `<path d="M${x + 0.5} 0V${h}" stroke="#a8aeb8"/>`;
         else if (zoom === 'day' || (zoom === 'week' && weekday(n) === 1)) s += `<path d="M${x + 0.5} 0V${h}" stroke="#d9dce1"/>`;
       }
-      for (let y = ROW; y <= h; y += ROW) s += `<path d="M0 ${y - 0.5}H${w}" stroke="#d9dce1"/>`;
       const tx = X(today()) + px() / 2;
       s += `<path d="M${tx} 0V${h}" stroke="#ef4444" stroke-dasharray="2 2"/>`;
       $('grid').innerHTML = s;
@@ -486,7 +580,7 @@
       while (n < b) {
         p = parts(n);
         const next = yearly ? dayNum(p.y + 1, 0, 1) : dayNum(p.y, p.m + 1, 1);
-        s += label(Math.max(n, v0), Math.min(next, v1), yearly ? p.y : `${MONTHS[p.m]} ${p.y}`);
+        s += label(Math.max(n, v0), Math.min(next, v1), yearly ? p.y : `${MON[p.m]} ${p.y}`);
         n = next;
       }
       for (let d = a; d < b; d++) {
@@ -498,7 +592,7 @@
         } else if (zoom === 'week' && weekday(d) === 1) {
           s += `<path d="M${x} 26V${HEAD}" stroke="#c4c8ce"/><text x="${x + 5}" y="40" font-size="12" fill="#1f2937">${MON[q.m]} ${q.d}</text>`;
         } else if (yearly && q.d === 1) {
-          s += `<path d="M${x} 26V${HEAD}" stroke="#c4c8ce"/><text x="${x + 5}" y="40" font-size="12" fill="#1f2937">${MONTHS[q.m]}</text>`;
+          s += `<path d="M${x} 26V${HEAD}" stroke="#c4c8ce"/><text x="${x + 5}" y="40" font-size="12" fill="#1f2937">${MON[q.m]}</text>`;
         }
       }
       if (zoom !== 'day') s += `<path d="M${X(now) + px() / 2 - 5} ${HEAD - 6}h10l-5 6z" fill="#dc2626"/>`;
@@ -507,25 +601,34 @@
 
     // Rebuilt only when the rows change: replacing a row while it is being pressed would lose the click
     function renderList() {
-      if ([...$('list').children].map((r) => r.dataset.id).join() !== P.tasks.map((t) => t.id).join()) {
-        $('list').innerHTML = P.tasks.map((t) => `
+      const R = rows(), key = R.map((r) => (r.t || r.p).id).join();
+      if ($('list').dataset.key !== key) {
+        $('list').dataset.key = key;
+        $('list').innerHTML = R.map(({ p, t }) => (!t ? `
+          <div class="lrow head" data-project="${esc(p.id)}">
+            <button class="addTo main" title="Add a task to this project" aria-label="Add a task to this project"><svg width="12" height="12" aria-hidden="true"><path d="M6 1V11M1 6H11" stroke="currentColor" stroke-width="2.5"/></svg></button>
+            <button class="name" title="Rename, save as CSV or delete"></button>
+            <button class="hide" title="Hide this project" aria-label="Hide this project">✕</button>
+          </div>` : `
           <div class="lrow" data-id="${esc(t.id)}" title="Click to edit">
             <span class="grip" title="Drag to reorder">⠿</span>
             <button class="name"></button>
             <span class="start"></span>
-          </div>`).join('');
+          </div>`)).join('');
       }
       syncList();
     }
     function syncList() {
-      for (const row of $('list').children) {
-        const t = byId(row.dataset.id);
-        if (!t) continue;
+      const R = rows();
+      for (const [i, row] of [...$('list').children].entries()) {
+        const { p, t } = R[i] || {};
+        if (!t) { if (p) row.querySelector('.name').textContent = p.name || 'Untitled'; continue; }
+        if (t.id !== row.dataset.id) continue;
         row.classList.toggle('sel', t.id === selTask);
         row.classList.toggle('dragging', drag?.kind === 'row' && drag.id === t.id);
         for (const [cls, v] of [['.name', t.name || 'Untitled'], ['.start', short(t.start)]]) row.querySelector(cls).textContent = v;
       }
-      $('hint').hidden = P.tasks.length > 0;
+      $('hint').hidden = R.some((r) => r.t);
     }
 
     const measure = document.createElement('canvas').getContext('2d');
@@ -541,93 +644,123 @@
       }
       return d + `L${pts.at(-1)}`;
     }
-    const midY = (i) => i * ROW + ROW / 2;
+    const midY = (r) => r.y + r.h / 2;
 
-    function linkPoints(from, to, i, j) {
-      const x1 = X(endOf(from)), y1 = midY(i), x2 = X(to.start), y2 = midY(j), dir = Math.sign(j - i), s = 10;
-      const roomy = x2 - x1 >= 2 * s, xl = x2 - s - 4;
+    function linkPoints(R, i, j) { // between two rows
+      const from = R[i].t, to = R[j].t;
+      const x1 = X(endOf(from)), y1 = midY(R[i]), x2 = X(to.start), y2 = midY(R[j]), dir = Math.sign(j - i), s = 12;
+      const lead = 24; // from the last turn to the task: the arrowhead and some straight line before it
+      const roomy = x2 - x1 >= s + 16, xl = x2 - lead;
       const down = roomy ? x1 + s : xl; // where a line from the right side would run down
-      const hidden = P.tasks.slice(Math.min(i, j) + 1, Math.max(i, j)).some((t) => X(t.start) < down && down < X(endOf(t)));
+      const hidden = R.slice(Math.min(i, j) + 1, Math.max(i, j)).some(({ t }) => X(t.start) < down && down < X(endOf(t)));
       // The next task starts right after or overlaps, or the line would go under a task in between:
       // out of the bottom (or top) of the bar, the day before, with a single turn
       const x0 = Math.min(x1, x2);
-      const x = x0 - Math.min(Math.max(px() / 2, s), (x0 - X(from.start)) / 2); // at least 10px back, to fit the arrowhead
-      if ((x2 <= x1 || hidden) && x > X(from.start) && x2 - x >= 7) return [[x, i * ROW + (ROW - 1 - BAR) / 2 + (dir > 0 ? BAR : 0)], [x, y2], [x2, y2]];
+      const x = x0 - Math.min(Math.max(px() / 2, lead), x0 - X(from.start) - 4);
+      if ((x2 <= x1 || hidden) && x > X(from.start) && x2 - x >= 15) return [[x, R[i].y + (ROW - 1 - BAR) / 2 + (dir > 0 ? BAR : 0)], [x, y2], [x2, y2]];
       // Otherwise out of the right side
       if (roomy) return [[x1, y1], [down, y1], [down, y2], [x2, y2]];
       const ym = y1 + dir * ROW / 2; // no room: go around right next to the first task, then straight to the row
       return [[x1, y1], [x1 + s, y1], [x1 + s, ym], [xl, ym], [xl, y2], [x2, y2]];
     }
 
-    // The dots sit half on the bar; on a very short bar they move out, to leave some of it to grab
+    // The circles sit half on the bar; on a very short bar they move out, to leave some of it to grab
     const dotOut = (w) => clamp(12 - w / 2, 0, 9);
 
     function renderMarks() {
-      const row = new Map(P.tasks.map((t, i) => [t.id, i]));
-      let links = '', bars = '', top = '';
+      const R = rows(), row = new Map(R.map((r, i) => [r.t?.id, i]));
+      let lines = '', links = '', bars = '', top = '';
+      // The lines between the rows are here and not in the grid, as rows can shift during a drag
+      const line = (y) => { lines += `<path d="M0 ${y - 0.5}H${X(v1)}" stroke="#d9dce1" pointer-events="none"/>`; };
+      for (const r of R) line(r.y + r.h);
+      for (let y = bottomOf(R) + ROW; y <= +$('body').getAttribute('height'); y += ROW) line(y);
       // Arrows from one task share a line: the shorter go on top, so each has a part to click
-      const rows = ([id, t]) => Math.abs(row.get(id) - row.get(t.id));
-      const deps = P.tasks.flatMap((t) => t.deps.map((id) => [id, t])).sort((a, b) => rows(b) - rows(a));
-      for (const [id, t] of deps) {
-        const f = byId(id), pts = linkPoints(f, t, row.get(id), row.get(t.id));
+      const far = ([id, t]) => Math.abs(row.get(id) - row.get(t.id));
+      const deps = R.flatMap(({ t }) => (t ? t.deps.map((id) => [id, t]) : [])).sort((a, b) => far(b) - far(a));
+      const paths = deps.map(([id, t]) => linkPoints(R, row.get(id), row.get(t.id)));
+      // Those out of the bottom of the same task leave together, where the leftmost does (the same for the top)
+      const exits = new Map(), exit = (k) => `${deps[k][0]} ${paths[k][0][1]}`, turnsOnce = (pts) => pts.length === 3;
+      paths.forEach((pts, k) => { if (turnsOnce(pts)) exits.set(exit(k), Math.min(pts[0][0], exits.get(exit(k)) ?? Infinity)); });
+      paths.forEach((pts, k) => { if (turnsOnce(pts)) pts[0][0] = pts[1][0] = exits.get(exit(k)); });
+      for (const [k, [id, t]] of deps.entries()) {
+        const f = R[row.get(id)].t, pts = paths[k];
         const sel = selLink && selLink.from === id && selLink.to === t.id;
-        const [x, y] = pts.at(-1), d = roundedPath(pts);
+        const [x, y] = pts.at(-1), d = roundedPath([...pts.slice(0, -1), [x - 7, y]]); // ends inside the arrowhead, to keep its tip sharp
+        const arrow = `<path class="line" d="${d}"/><path class="tip" d="M${x} ${y}l-11 -6v12z"/>`;
         links += `<g class="link${sel ? ' sel' : ''}" data-from="${esc(id)}" data-to="${esc(t.id)}">
           <title>${esc(t.name)} depends on ${esc(f.name)}&#10;Click to select, then ✕ to remove</title>
-          <path class="hit" d="${d}"/><path class="line" d="${d}"/><path class="tip" d="M${x} ${y}l-7 -4v8z"/></g>`;
+          <path class="hit" d="${d}"/>${arrow}</g>`;
         if (sel) {
+          top += `<g class="link sel" pointer-events="none">${arrow}</g>`; // again over the bars, to show all of it
           const len = (k) => Math.hypot(pts[k + 1][0] - pts[k][0], pts[k + 1][1] - pts[k][1]);
           const k = pts.slice(1).reduce((m, _, n) => (len(n) > len(m) ? n : m), 0), [p, q] = [pts[k], pts[k + 1]]; // on the longest stretch
           top += `<g id="unlink" transform="translate(${(p[0] + q[0]) / 2} ${(p[1] + q[1]) / 2})"><title>Remove this connection</title>
             <circle r="9" fill="#dc2626" stroke="white" stroke-width="1.5"/><path d="M-3.5 -3.5L3.5 3.5M3.5 -3.5L-3.5 3.5" stroke="white" stroke-width="2"/></g>`;
         }
       }
-      P.tasks.forEach((t, i) => {
-        const x = X(t.start), w = X(endOf(t)) - x, y = i * ROW + (ROW - 1 - BAR) / 2, c = COLORS[t.color] || COLORS.blue;
+      R.forEach(({ t, y: rowY, h }) => {
+        if (!t) { // a project's header
+          bars += `<rect y="${rowY}" width="${X(v1)}" height="${h - 1}" fill="#64748b" opacity="0.13" pointer-events="none"/>`;
+          bars += `<rect y="${rowY}" width="${X(v1)}" height="2" fill="#8b929c" pointer-events="none"/>`;
+          return;
+        }
+        const x = X(t.start), w = X(endOf(t)) - x, y = rowY + (ROW - 1 - BAR) / 2, c = COLORS[t.color] || COLORS.blue;
         const sel = t.id === selTask, over = drag?.kind === 'link' && drag.over === t.id;
-        const name = t.name + (t.who ? ` · ${t.who}` : ''), inside = textW(name, '13px') + 18 <= w, out = dotOut(w);
-        const e = Math.min(EDGE, w / 4);
+        const name = t.name + (t.who ? ` · ${t.who}` : ''), inside = textW(name, '13px') + 48 <= w, out = dotOut(w);
+        const e = Math.min(EDGE, w / 3);
         bars += `<g class="task${sel ? ' sel' : ''}" data-id="${esc(t.id)}">
-          <title>${esc(name)}&#10;${short(t.start)} – ${short(endOf(t) - 1)}, ${t.days} day${t.days === 1 ? '' : 's'}, ${t.progress}% done&#10;Click to edit, drag to move</title>
+          <title>${esc(name)}&#10;${short(t.start)} – ${short(endOf(t) - 1)}, ${total(t)} day${total(t) === 1 ? '' : 's'}, ${t.progress}% done&#10;Click to edit, drag to move</title>
           <rect x="${x - out - 8}" y="${y + BAR / 2 - 8}" width="${w + 2 * out + 16}" height="16" fill="transparent" pointer-events="${drag ? 'none' : 'all'}"/>
           <rect x="${x + 0.5}" y="${y}" width="${Math.max(1, w - 1)}" height="${BAR}" rx="2" fill="${c}"/>
           ${over ? `<rect x="${x + 0.5}" y="${y + 0.5}" width="${Math.max(1, w - 1)}" height="${BAR - 1}" rx="2" fill="none" stroke="${drag.problem ? '#dc2626' : '#16a34a'}" stroke-width="3"/>` : ''}
-          <text x="${inside ? x + 10 : x + w + out + 12}" y="${y + BAR / 2 + 4.5}" font-size="13" fill="${inside ? 'white' : '#111827'}" pointer-events="none">${esc(name)}</text>
+          <text x="${inside ? x + 24 : x + w + out + 18}" y="${y + BAR / 2 + 4.5}" font-size="13" fill="${inside ? 'white' : '#111827'}" pointer-events="none">${esc(name)}</text>
           <rect class="edge" data-part="left" x="${x}" y="${y}" width="${e}" height="${BAR}" fill="transparent"><title>Drag to change the start</title></rect>
           <rect class="edge" data-part="right" x="${x + w - e}" y="${y}" width="${e}" height="${BAR}" fill="transparent"><title>Drag to change the length</title></rect>
-          ${[['in', x - out], ['out', x + w + out]].map(([k, cx]) => `<g class="dot" data-part="${k}"><title>Drag to another task to connect them</title><circle cx="${cx}" cy="${y + BAR / 2}" r="8" fill="transparent"/><circle cx="${cx}" cy="${y + BAR / 2}" r="5" fill="white" stroke="#6b7280" stroke-width="2"/></g>`).join('')}
+          ${w >= 48 ? [x + 14, x + w - 14].map((gx) => `<path class="grip" transform="translate(${gx} ${y + BAR / 2})" d="M-1 -8H1V8H-1ZM-2.5 -3.5V3.5L-6 0ZM2.5 -3.5V3.5L6 0Z" fill="white" pointer-events="none"/>`).join('') : '' /* ◂|▸ */}
+          ${[['in', x - out], ['out', x + w + out]].map(([k, cx]) => `<g class="dot" data-part="${k}"><title>Drag to another task to connect them</title><circle cx="${cx}" cy="${y + BAR / 2}" r="8" fill="transparent"/><circle cx="${cx}" cy="${y + BAR / 2}" r="5" fill="white" stroke="#9e9e9e" stroke-width="2"/></g>`).join('')}
         </g>`;
       });
       if (drag?.kind === 'link' && drag.to) {
         const t = byId(drag.id), a = X(t.start), b = X(endOf(t)), x = drag.part === 'out' ? b + dotOut(b - a) : a - dotOut(b - a);
-        top += `<path d="M${x} ${midY(row.get(t.id))}L${drag.to}" stroke="${drag.over && drag.problem ? '#dc2626' : '#2563eb'}" stroke-width="2" stroke-dasharray="5 3" pointer-events="none"/><circle cx="${drag.to[0]}" cy="${drag.to[1]}" r="4" fill="#2563eb" pointer-events="none"/>`;
+        top += `<path d="M${x} ${midY(R[row.get(t.id)])}L${drag.to}" stroke="${drag.over && drag.problem ? '#dc2626' : '#2563eb'}" stroke-width="2" stroke-dasharray="5 3" pointer-events="none"/><circle cx="${drag.to[0]}" cy="${drag.to[1]}" r="4" fill="#2563eb" pointer-events="none"/>`;
       }
-      $('marks').innerHTML = links + bars + top;
+      $('marks').innerHTML = lines + links + bars + top;
+      $('hot').innerHTML = '';
       syncList();
       syncPop();
     }
+
+    // The arrow under the pointer is drawn again over the bars, to show all of it
+    $('body').addEventListener('pointerover', (e) => {
+      const link = !drag && e.target.closest('.link:not(.sel)');
+      $('hot').innerHTML = link ? [...link.querySelectorAll('.line, .tip')].map((p) => p.outerHTML).join('') : '';
+    });
+    $('body').addEventListener('pointerleave', () => { $('hot').innerHTML = ''; });
 
     // ---------- View ----------
     function scrollToDay(n) { $('scroller').scrollLeft = X(n) - 2.5 * Math.max(px(), 20); renderHead(); }
     function openView() { // a project just opened: show today if the work is under way, else its start
       closePop();
       render(true);
-      $('projName').value = P.name; // even if it has focus
-      const now = today(), a = Math.min(...P.tasks.map((t) => t.start)), b = Math.max(...P.tasks.map((t) => endOf(t)));
-      scrollToDay(P.tasks.length && (now < a || now >= b || now - a < 14) ? a : now);
+      const tasks = shown().flatMap((p) => p.tasks);
+      const now = today(), a = Math.min(...tasks.map((t) => t.start)), b = Math.max(...tasks.map((t) => endOf(t)));
+      scrollToDay(tasks.length && (now < a || now >= b || now - a < 14) ? a : now);
       $('scroller').scrollTop = 0;
     }
-    function setZoom(z) {
+    function keepDay(change) { // changes the view, but not the day at its left
       const sc = $('scroller'), day = v0 + sc.scrollLeft / px();
-      zoom = z;
-      try { localStorage.setItem(ZKEY, z); } catch { /* not important */ }
+      change();
       render(true);
       sc.scrollLeft = X(day);
       renderHead();
       placePop();
     }
+    function setZoom(z) {
+      keepDay(() => { zoom = z; });
+      try { localStorage.setItem(ZKEY, z); } catch { /* not important */ }
+    }
     function reveal(t) {
-      const sc = $('scroller'), listW = $('list').offsetWidth, x = X(t.start), y = P.tasks.indexOf(t) * ROW;
+      const sc = $('scroller'), listW = $('list').offsetWidth, x = X(t.start), { y } = rowOf(t.id);
       if (x < sc.scrollLeft || x > sc.scrollLeft + sc.clientWidth - listW - 80) scrollToDay(t.start);
       if (y < sc.scrollTop) sc.scrollTop = y;
       if (y + ROW > sc.scrollTop + sc.clientHeight - HEAD) sc.scrollTop = y + ROW - sc.clientHeight + HEAD + 10;
@@ -644,7 +777,7 @@
     // ---------- Editing ----------
     function makeTask(start, days) {
       const keys = Object.keys(COLORS);
-      return { id: uid(), name: 'New task', start: snap(start), days, color: keys[P.tasks.length % keys.length], who: '', progress: 0, deps: [] };
+      return { id: uid(), name: 'New task', start, days, color: keys[P.tasks.length % keys.length], who: '', progress: 0, deps: [] };
     }
     function finishEdit() { commit(); render(); }
     function addTask(start, days, at = P.tasks.length) {
@@ -674,11 +807,19 @@
       selLink = null;
       finishEdit();
     }
+    // Moves a task as it is, weekends included: the length of its bar stays, the days worked may not.
+    // Stops where it would finish before what it depends on.
+    function moveBy(t, by) {
+      const d = lastDep(t), was = endOf(t), end = Math.max(was + by, d ? endOf(d) : -Infinity);
+      setRange(t, t.start + end - was, end);
+      normalize();
+      return end === was + by;
+    }
     // Sets a start typed by the user and says why if it can't be kept
     function setStart(t, n) {
-      t.start = n;
+      moveTo(t, n);
       normalize();
-      if (t.start > snap(n)) sayWhy(t);
+      if (t.start > n) sayWhy(t);
     }
 
     // ---------- Task editor ----------
@@ -690,7 +831,7 @@
       selLink = null;
       $('pop').hidden = false;
       renderMarks();
-      $('people').innerHTML = [...new Set(P.tasks.map((t) => t.who).filter(Boolean))].map((w) => `<option value="${esc(w)}">`).join('');
+      $('people').innerHTML = [...new Set(store.projects.flatMap((p) => p.tasks.map((t) => t.who)).filter(Boolean))].map((w) => `<option value="${esc(w)}">`).join('');
       placePop();
       if (fresh) $('pName').select();
     }
@@ -702,7 +843,7 @@
     function syncPop() {
       if ($('pop').hidden || !byId(selTask)) return;
       const t = byId(selTask);
-      const vals = { pName: t.name, pStart: iso(t.start), pEnd: iso(endOf(t) - 1), pDays: t.days, pWho: t.who, pProg: t.progress };
+      const vals = { pName: t.name, pStart: iso(t.start), pEnd: iso(endOf(t) - 1), pDays: total(t), pWho: t.who, pProg: t.progress };
       for (const f of FIELDS) if ($(f) !== document.activeElement) $(f).value = vals[f];
       $('pProgOut').textContent = `${t.progress}%`;
       for (const b of $('pColors').children) b.setAttribute('aria-pressed', b.dataset.c === t.color);
@@ -712,13 +853,13 @@
       if ($('pDeps').dataset.html !== html) { $('pDeps').innerHTML = html; $('pDeps').dataset.html = html; }
     }
     function placePop() {
-      const pop = $('pop'), i = P.tasks.findIndex((t) => t.id === selTask);
-      if (pop.hidden || i < 0) return;
+      const pop = $('pop'), row = rowOf(selTask);
+      if (pop.hidden || !row) return;
       const b = $('body').getBoundingClientRect(), sc = $('scroller').getBoundingClientRect();
       const w = pop.offsetWidth, h = pop.offsetHeight;
-      const top = b.top + i * ROW, below = top + ROW + 4;
+      const top = b.top + row.y, below = top + ROW + 4;
       const y = below + h <= innerHeight - 8 ? below : top - h - 4 >= 8 ? top - h - 4 : innerHeight - h - 8;
-      const x = Math.max(b.left + X(P.tasks[i].start), sc.left + $('list').offsetWidth + 8);
+      const x = Math.max(b.left + X(byId(selTask).start), sc.left + $('list').offsetWidth + 8);
       pop.style.left = `${clamp(x, 8, Math.max(8, innerWidth - w - 8))}px`;
       pop.style.top = `${Math.max(8, y)}px`;
     }
@@ -747,7 +888,7 @@
         const t = byId(selTask);
         const v = $(f).value;
         if (!t || !applyField(t, f, v)) return;
-        if ((f === 'pDays' && t.days > Math.round(+v)) || (f === 'pEnd' && endOf(t) - 1 > parseDay(v) && t.days > 1)) sayWhy(t);
+        if ((f === 'pDays' && total(t) > Math.round(+v)) || (f === 'pEnd' && endOf(t) - 1 > parseDay(v) && total(t) > 1)) sayWhy(t);
         finishEdit();
         placePop();
       });
@@ -763,12 +904,28 @@
     // ---------- Task list ----------
     $('list').addEventListener('click', (e) => {
       const row = e.target.closest('.lrow');
+      if (row?.dataset.project) {
+        const p = store.projects.find((o) => o.id === row.dataset.project), b = e.target.closest('button');
+        closePop();
+        if (!b) renderMarks();
+        else if (b.matches('.addTo')) { activate(p); addTask(snap(today()), 3); }
+        else if (b.matches('.hide')) show(p, false);
+        else editProject(p);
+        return;
+      }
+      if (row && !P.tasks.some((t) => t.id === row.dataset.id)) { closePop(); activateFor(row.dataset.id); }
       if (row && !e.target.matches('.grip')) openPop(row.dataset.id, e.pointerType !== 'touch'); // on touch, don't bring up the keyboard
     });
 
     // ---------- Dragging ----------
     // Each move starts over from the snapshot, so tasks that were pushed come back when you drag back
     const at = (e) => { const b = $('body').getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
+
+    // The project at a height, and where in it a task added there goes
+    function placeAt(y) {
+      const R = rows(), r = rowAt(R, y), p = r?.p || shown().at(-1);
+      return { p, at: r ? (r.t ? p.tasks.indexOf(r.t) + 1 : 0) : p.tasks.length };
+    }
 
     function startDrag(e, el, kind, extra) {
       const [x, y] = at(e);
@@ -785,23 +942,27 @@
       selLink = null;
       if (g) {
         const part = e.target.closest('[data-part]')?.dataset.part;
+        activateFor(g.dataset.id);
         selTask = g.dataset.id;
         startDrag(e, $('body'), part === 'in' || part === 'out' ? 'link' : part || 'move', { id: selTask, part });
         return; // no redraw yet: replacing the element under a finger makes the browser scroll instead
-      } else if (link) selLink = { from: link.dataset.from, to: link.dataset.to };
-      else if (e.pointerType === 'mouse') startDrag(e, $('body'), 'create'); // on touch, dragging the calendar scrolls it
+      } else if (link) { activateFor(link.dataset.to); selLink = { from: link.dataset.from, to: link.dataset.to }; }
+      else if (e.pointerType === 'mouse') { const { p, at: i } = placeAt(at(e)[1]); activate(p); startDrag(e, $('body'), 'create', { at: i }); } // on touch, dragging the calendar scrolls it
       renderMarks();
     });
     $('body').addEventListener('dblclick', (e) => {
       if (e.target.closest('.task, .link, #unlink')) return;
-      const [x, y] = at(e);
-      addTask(v0 + Math.floor(x / px()), 1, Math.min(P.tasks.length, Math.floor(y / ROW) + 1));
+      const [x, y] = at(e), place = placeAt(y);
+      closePop();
+      activate(place.p);
+      addTask(v0 + Math.floor(x / px()), 1, place.at);
     });
     $('list').addEventListener('pointerdown', (e) => {
       if (e.button !== 0 || drag || !e.target.matches('.grip')) return;
       e.preventDefault();
       if (document.activeElement?.matches('input, select')) document.activeElement.blur();
       closePop();
+      activateFor(e.target.closest('.lrow').dataset.id);
       startDrag(e, $('list'), 'row', { id: e.target.closest('.lrow').dataset.id });
       syncList();
     });
@@ -824,26 +985,23 @@
       P.tasks = clone(d.snapshot);
       const t = byId(d.id), by = Math.round((x - d.x) / px());
       if (d.kind === 'move') {
-        t.start = snap(t.start + by);
-        normalize();
+        moveBy(t, by);
         moveRow(d.id, y);
       } else if (d.kind === 'row') {
         moveRow(d.id, y);
       } else if (d.kind === 'right') {
         setEnd(t, endOf(t) + by);
       } else if (d.kind === 'left') {
-        const end = endOf(t);
-        t.start = Math.min(snap(t.start + by), end - 1);
-        t.days = clamp(countDays(t.start, end), 1, MAX_DAYS);
+        setRange(t, Math.min(t.start + by, endOf(t) - 1), endOf(t));
         normalize();
       } else if (d.kind === 'create') {
         const [a, b] = [d.x, x].map((v) => clamp(v0 + Math.floor(v / px()), v0, v1 - 1)).sort((p, q) => p - q);
         d.task ||= makeTask(a, 1);
-        Object.assign(d.task, { start: snap(a), days: clamp(countDays(a, b + 1), 1, MAX_DAYS) });
-        P.tasks.splice(Math.min(P.tasks.length, Math.floor(d.y / ROW) + 1), 0, d.task);
+        setRange(d.task, a, b + 1);
+        P.tasks.splice(d.at, 0, d.task);
         selTask = d.task.id;
       } else if (d.kind === 'link') {
-        const o = P.tasks[Math.floor(y / ROW)];
+        const o = rowAt(rows(), y)?.t;
         d.to = [x, y];
         d.over = o && o.id !== d.id && x > X(o.start) - 18 && x < X(endOf(o)) + 18 ? o.id : null;
         d.problem = d.over && linkProblem(...(d.part === 'out' ? [d.id, d.over] : [d.over, d.id]));
@@ -904,12 +1062,13 @@
     // ---------- Keyboard ----------
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
+        if ($('dlg').open) return; // closes by itself
         if (!$('menu').hidden) { closeMenu(); $('projBtn').focus(); return; }
         if (drag) endDrag(true);
         else { closePop(); selLink = null; renderMarks(); }
         return;
       }
-      if (drag || e.target.matches('input:not([type="checkbox"]), select')) return; // typing
+      if (drag || $('dlg').open || e.target.matches('input:not([type="checkbox"]), select')) return; // typing
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === 'Delete' || e.key === 'Backspace') {
         if (selLink) removeLink(selLink.from, selLink.to);
@@ -917,19 +1076,18 @@
       } else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && selTask) {
         e.preventDefault();
         const t = byId(selTask), by = e.key === 'ArrowLeft' ? -1 : 1;
-        if (e.shiftKey) setDays(t, t.days + by);
-        else { let n = t.start + by; while (isWeekend(n)) n += by; setStart(t, n); }
+        if (e.shiftKey) setDays(t, total(t) + by);
+        else if (!moveBy(t, by)) sayWhy(t);
         finishEdit();
         placePop();
       }
     });
 
     // ---------- Toolbar ----------
-    $('add').onclick = () => addTask(today(), 3);
+    $('add').onclick = () => addTask(snap(today()), 3);
     $('today').onclick = () => scrollToDay(today());
     $('zoom').onclick = (e) => { if (e.target.dataset.z) setZoom(e.target.dataset.z); };
     function closeMenu() {
-      if ($('menu').contains(document.activeElement)) document.activeElement.blur(); // commits a half-typed name
       $('menu').hidden = true;
       $('projBtn').setAttribute('aria-expanded', false);
     }
@@ -941,47 +1099,116 @@
     }
     $('projBtn').onclick = () => { if ($('menu').hidden) openMenu(); else closeMenu(); };
     document.addEventListener('pointerdown', (e) => { if (!$('menu').hidden && !e.target.closest('#proj')) closeMenu(); });
-    $('projName').oninput = () => { P.name = $('projName').value; renderBars(); };
-    $('projName').onchange = () => { commit(); renderBars(); };
-    $('projName').onkeydown = (e) => { if (e.key === 'Enter') { closeMenu(); $('projBtn').focus(); e.preventDefault(); } };
+    // Adds a project to those shown, or hides it
+    function show(p, on) {
+      closePop();
+      selLink = null;
+      keepDay(() => {
+        store.shown = on ? [...store.shown, p.id] : store.shown.filter((id) => id !== p.id);
+        if (on) store.cur = p.id;
+        useStore(store);
+        persist();
+      });
+    }
     $('projList').onclick = (e) => {
-      const id = e.target.dataset.id;
-      if (!id) return;
-      closeMenu();
-      if (id === P.id) return;
-      store.cur = id;
-      useStore(store);
-      persist();
-      openView();
+      const row = e.target.closest('[data-id]'), p = row && store.projects.find((o) => o.id === row.dataset.id);
+      if (!p) return;
+      if (e.target.matches('.edit')) { closeMenu(); editProject(p); }
+      else if (e.target.matches('.open')) {
+        closeMenu();
+        if (p === P && !several()) return;
+        store.shown = [p.id];
+        store.cur = p.id;
+        useStore(store);
+        persist();
+        openView();
+      }
     };
-    function addProject(p) { store.projects.push(p); store.cur = p.id; useStore(store); commit(); openView(); }
-    $('projNew').onclick = () => { addProject(newProject('New project')); $('projName').select(); };
-    $('projDel').onclick = () => {
-      closeMenu();
-      const name = P.name;
-      store.projects = store.projects.filter((p) => p !== P);
+    $('projList').onchange = (e) => {
+      const { id } = e.target.closest('[data-id]').dataset;
+      show(store.projects.find((p) => p.id === id), e.target.checked);
+      $('projList').querySelector(`[data-id="${id}"] input`)?.focus(); // the list was redrawn
+    };
+    function addProject(p, together = several()) {
+      store.projects.push(p);
+      store.shown = together ? [...store.shown, p.id] : [p.id];
+      store.cur = p.id;
+      useStore(store);
+      commit();
+      openView();
+    }
+    function deleteProject(p) {
+      store.projects = store.projects.filter((o) => o !== p);
       if (!store.projects.length) store.projects.push(newProject('New project'));
       useStore(store);
       commit();
       openView();
-      toast(`Deleted project "${name}"`);
+      toast(`Deleted project "${p.name}"`);
+    }
+    // The same tasks, as many working days apart, from another day on and with nothing done yet
+    function copyProject(src, name, first) {
+      const p = newProject(name), ids = new Map(src.tasks.map((t) => [t.id, uid()]));
+      const from = Math.min(...src.tasks.map((t) => t.start));
+      p.tasks = src.tasks.map((t) => {
+        let start = snap(first);
+        for (let k = countDays(from, t.start); k > 0;) if (!isWeekend(++start)) k--;
+        return { ...t, id: ids.get(t.id), start, days: total(t), tail: 0, progress: 0, deps: t.deps.map((d) => ids.get(d)) };
+      });
+      normalize(p);
+      return p;
+    }
+
+    // ---------- Project dialog ----------
+    let editing = null; // the project, or null for a new one
+    const from = () => $('dlg').querySelector('[name="from"]:checked').value;
+    function syncDialog() {
+      const copy = !editing && from() === 'copy';
+      $('dCopy').hidden = !copy;
+      $('dName').placeholder = copy ? `${store.projects.find((p) => p.id === $('dSrc').value)?.name || 'Untitled'} (copy)` : 'New project';
+    }
+    function openDialog(p) {
+      editing = p;
+      $('dTitle').textContent = p ? 'Project' : 'New project';
+      $('dOk').textContent = p ? 'Save' : 'Create';
+      $('dName').value = p ? p.name : '';
+      for (const id of ['dFrom', 'dWithRow']) $(id).hidden = !!p;
+      for (const id of ['dDel', 'dCsv']) $(id).hidden = !p;
+      $('dlg').querySelector('[value="empty"]').checked = true;
+      $('dSrc').innerHTML = store.projects.map((o) => `<option value="${esc(o.id)}"${o === P ? ' selected' : ''}>${esc(o.name || 'Untitled')}</option>`).join('');
+      $('dStart').value = iso(snap(today()));
+      $('dWith').checked = several();
+      syncDialog();
+      $('dlg').showModal();
+      $('dName').select();
+    }
+    function editProject(p) { closePop(); renderMarks(); openDialog(p); }
+    $('projNew').onclick = () => { closeMenu(); openDialog(null); };
+    $('dFrom').onchange = $('dSrc').onchange = syncDialog;
+    $('dlg').querySelector('form').onsubmit = () => { // the dialog closes by itself
+      const name = $('dName').value.trim();
+      if (editing) { editing.name = name || editing.name; finishEdit(); return; }
+      const title = name || $('dName').placeholder;
+      const src = from() === 'copy' && store.projects.find((p) => p.id === $('dSrc').value);
+      addProject(src ? copyProject(src, title, parseDay($('dStart').value) ?? today()) : newProject(title), $('dWith').checked);
     };
+    $('dCancel').onclick = () => $('dlg').close();
+    $('dDel').onclick = () => { $('dlg').close(); deleteProject(editing); };
+    $('dCsv').onclick = () => { $('dlg').close(); saveCsv(editing); };
 
     // ---------- CSV ----------
-    function toCsv() {
+    function toCsv(p) {
       const q = (v) => (/[",;\t\r\n]|^\s|\s$/.test(v) ? `"${String(v).replace(/"/g, '""')}"` : v);
-      const no = new Map(P.tasks.map((t, i) => [t.id, i + 1]));
-      const rows = P.tasks.map((t, i) => [i + 1, t.name, iso(t.start), iso(endOf(t) - 1), t.days, t.who, t.progress, t.color, t.deps.map((d) => no.get(d)).join(' ')]);
-      return [['ID', 'Task', 'Start', 'End', 'Days', 'Who', 'Done %', 'Color', 'Depends on'], ...rows].map((r) => r.map(q).join(',')).join('\r\n') + '\r\n';
+      const no = new Map(p.tasks.map((t, i) => [t.id, i + 1]));
+      const lines = p.tasks.map((t, i) => [i + 1, t.name, iso(t.start), iso(endOf(t) - 1), total(t), t.who, t.progress, t.color, t.deps.map((d) => no.get(d)).join(' ')]);
+      return [['ID', 'Task', 'Start', 'End', 'Days', 'Who', 'Done %', 'Color', 'Depends on'], ...lines].map((r) => r.map(q).join(',')).join('\r\n') + '\r\n';
     }
-    $('csvOut').onclick = () => {
-      closeMenu();
+    function saveCsv(p) {
       const a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob(['﻿' + toCsv()], { type: 'text/csv' })); // the BOM tells Excel it's UTF-8
-      a.download = `${(P.name || 'gantt').replace(/[\\/:*?"<>|]+/g, '-')}.csv`;
+      a.href = URL.createObjectURL(new Blob(['﻿' + toCsv(p)], { type: 'text/csv' })); // the BOM tells Excel it's UTF-8
+      a.download = `${(p.name || 'gantt').replace(/[\\/:*?"<>|]+/g, '-')}.csv`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-    };
+    }
 
     function parseCsv(text) {
       text = text.replace(/^﻿/, '');
@@ -1021,19 +1248,18 @@
         let start = parseDay(get('start'));
         const end = parseDay(get('end'));
         if (start === null && get('start')) noDate++;
-        start ??= today();
+        start ??= snap(today());
         const days = parseFloat(get('days'));
         const t = {
           id: uid(), name: get('name') || 'Untitled', start, days: days > 0 ? clamp(Math.round(days), 1, MAX_DAYS) : 0, who: get('who'),
           progress: clamp(Math.round(parseFloat(get('progress'))) || 0, 0, 100),
           color: COLORS[get('color').toLowerCase()] ? get('color').toLowerCase() : colors[i % colors.length], deps: [],
         };
-        return { t, end: end !== null && end >= start ? end : null, key: get('id') || String(i + 1), deps: get('deps'), dated: !!get('start') };
+        return { t, end: end !== null && end >= start ? end : null, key: get('id') || String(i + 1), deps: get('deps') };
       });
-      const moved = raw.filter(({ t, dated }) => dated && isWeekend(t.start)).length;
       for (const { t, end } of raw) {
         // The end date wins over the days, which may have been counted with weekends
-        t.days = end === null ? t.days || 1 : clamp(countDays(t.start, end + 1), 1, MAX_DAYS);
+        if (end === null) t.days ||= 1; else setRange(t, t.start, end + 1);
         p.tasks.push(t);
       }
       const find = (k) => raw.find((r) => r.key === k) || raw.find((r) => r.t.name.toLowerCase() === k.toLowerCase());
@@ -1047,11 +1273,10 @@
           else if (!r.t.deps.includes(d.id)) r.t.deps.push(d.id);
         }
       }
-      const starts = p.tasks.map((t) => snap(t.start));
+      const starts = p.tasks.map((t) => t.start);
       normalize(p);
       const pushed = p.tasks.filter((t, i) => t.start !== starts[i]).length;
       if (noDate) notes.push(`${noDate} unreadable start date${noDate > 1 ? 's' : ''} set to today`);
-      if (moved) notes.push(`${moved} weekend start${moved > 1 ? 's' : ''} moved to Monday`);
       if (badDeps) notes.push(`${badDeps} unknown or looping dependenc${badDeps > 1 ? 'ies' : 'y'} left out`);
       if (pushed) notes.push(`${pushed} task${pushed > 1 ? 's' : ''} moved later, to not finish before what they depend on`);
       return { p, notes };
@@ -1083,11 +1308,11 @@
     addEventListener('storage', (e) => {
       if (e.key !== KEY || !e.newValue) return;
       if (drag) endDrag(true);
-      const mine = P.id;
+      const mine = P.id, view = store.shown;
       $('pop').hidden = true;
       selTask = selLink = null;
       const s = load();
-      if (s.projects.some((p) => p.id === mine)) s.cur = mine;
+      if (s.projects.some((p) => p.id === mine)) { s.cur = mine; s.shown = view; } // what is shown is up to each tab
       useStore(s);
       saved = JSON.stringify(store);
       if (P.id === mine) render(); else openView();

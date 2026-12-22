@@ -15,12 +15,14 @@ Drag-and-drop Gantt chart in a single HTML file.
 - **Remove a connection:** click the arrow, then its ✕ or press Delete.
 - **Edit:** click a bar to change its name, dates, person, % done, color and dependencies.
 - **Dependent tasks are pushed:** a task may overlap the tasks it depends on, but it can't finish before they do. When one of them slips, it moves later as needed.
-- **Weekends are skipped:** durations count Monday to Friday only.
-- **Several projects**, and zooming by days, weeks or months.
+- **Weekends are skipped** in the middle of a task. A task can still start or end on a weekend, or be all on one: those days count.
+- **Several projects:** open one, or tick several in the project menu to see them together on one calendar.
+- **New project:** start empty or with a copy of another project, moved to a new first day.
+- **Zoom** by days, weeks or months.
 - **Keyboard**, with a task selected: ← → moves it, Shift+← → changes its length, Delete removes it.
 
 ## Saving
-Projects are saved in the browser's local storage, so clearing the site data deletes them. Use **Save CSV** for backups or to move a project to another computer.
+Projects are saved in the browser's local storage, so clearing the site data deletes them. Use **Save CSV** (under ⋯ next to the project's name in the menu) for backups or to move a project to another computer.
 
 ## CSV
 **Open CSV**, or dropping a file on the page, loads it as a new project. Only the `Task` column is required:
@@ -32,7 +34,7 @@ ID,Task,Start,End,Days,Who,Done %,Color,Depends on
 3,Build,2026-12-24,2027-01-01,7,Chris,0,green,1 2
 ```
 
-- `End` is the last day of the task. Give either `End` or `Days`; if both are there, `Days` is used.
+- `End` is the last day of the task. Give either `End` or `Days`; if both are there, `End` is used.
 - `Depends on` lists IDs separated by spaces, or task names separated by semicolons.
 - Dates like `12/14/2026` are read month first.
 - Colors: blue, green, red, amber, purple, gray.
