@@ -5,7 +5,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23f3f4f6'/><rect x='4' y='6' width='14' height='5' rx='2' fill='%2360a5fa'/><rect x='10' y='14' width='14' height='5' rx='2' fill='%2310b981'/><rect x='18' y='22' width='10' height='5' rx='2' fill='%23f87171'/></svg>">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><linearGradient id='g' x2='1' y2='1'><stop stop-color='%2333436b'/><stop offset='1' stop-color='%230f172a'/></linearGradient><rect width='32' height='32' rx='7' fill='url(%23g)'/><rect x='4' y='5' width='15' height='6' rx='2' fill='%236b8cff'/><rect x='9' y='13' width='15' height='6' rx='2' fill='%233fbf4d'/><rect x='17' y='21' width='11' height='6' rx='2' fill='%23facc15'/></svg>">
   <title>Project Planner: Gantt Chart</title>
   <meta name="description" content="Drag-and-drop Gantt chart in a single HTML file. Task dependencies, CSV import/export, no server, no sign-up.">
   <style>
@@ -21,7 +21,7 @@
       padding: 0.75rem 1.25rem;
       display: flex;
       flex-direction: column;
-      gap: 0.6rem;
+      gap: 10px; /* whole pixels keep the lines below sharp */
     }
     button, select, input { font: inherit; font-size: 0.9rem; color: #111827; }
     button, select {
@@ -40,22 +40,9 @@
 
     .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.5rem; }
     .bar .gap { flex: 1; }
-    #proj { position: relative; display: flex; min-width: 0; margin: 0 0.5rem 0 -0.5rem; }
-    #projBtn {
-      display: flex;
-      align-items: baseline;
-      gap: 0.4rem;
-      max-width: 24rem;
-      min-width: 0;
-      font-size: 1.4rem;
-      font-weight: 700;
-      border-color: transparent;
-      background: none;
-      padding: 0 0.5rem;
-    }
-    #projBtn:hover, #projBtn[aria-expanded="true"] { background: #e5e7eb; border-color: transparent; }
-    #projBtn span:first-child { overflow: hidden; text-overflow: ellipsis; }
-    #projBtn span:last-child { font-size: 0.9rem; color: #4b5563; }
+    #proj { position: relative; display: flex; align-items: center; gap: 6px; min-width: 0; margin-right: 0.5rem; }
+    #projBtn, #csvIn, #csvOut { display: grid; place-content: center; width: 34px; height: 34px; padding: 0; }
+    #projBtn[aria-expanded="true"] { background: #e5e7eb; }
     #menu {
       position: absolute;
       top: calc(100% + 4px);
@@ -77,9 +64,8 @@
     #menu p { padding: 0.1rem 0.5rem 0.3rem; font-size: 0.8rem; color: #4b5563; }
     #projList > div { display: flex; align-items: center; border-radius: 4px; }
     #projList > div.on { background: #dbeafe; }
-    #projList input { flex: none; width: 1rem; height: 1rem; margin-left: 0.5rem; cursor: pointer; }
+    #projList input { accent-color: #4b5563; flex: none; width: 1rem; height: 1rem; margin-left: 0.5rem; cursor: pointer; }
     #projList .open { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-    #projList .on .open { font-weight: 600; }
     #projList .edit { width: auto; color: #4b5563; }
 
     dialog {
@@ -104,7 +90,7 @@
     dialog .card:has(:checked) { border-color: #3b82f6; background: #eff6ff; }
     dialog .card small { display: block; color: #4b5563; }
     dialog .two { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
-    dialog .end { display: flex; gap: 0.5rem; }
+    dialog .end { display: flex; flex-wrap: wrap; gap: 0.5rem; }
     dialog .end span { flex: 1; }
     #dDel { color: #b91c1c; }
     .seg { display: inline-flex; }
@@ -138,11 +124,12 @@
       display: grid;
       grid-template-columns: 1.4rem minmax(0, 1fr) 4rem;
       align-items: center;
-      gap: 0.25rem;
+      gap: 7px;
       padding: 0 0.3rem;
     }
-    #corner { font-size: 0.85rem; color: #374151; align-items: center; }
-    #add, .lrow .addTo { width: 1.4rem; height: 1.4rem; padding: 0; display: grid; place-content: center; justify-self: end; } /* above the grips */
+    #corner { font-size: 0.85rem; color: #374151; align-items: center; padding-top: 1px; }
+    .lrow .addTo { width: 21px; height: 21px; padding: 0; color: white; background: #4b5563; border-color: #4b5563; border-radius: 3px; display: grid; place-content: center; justify-self: end; } /* above the grips */
+    .lrow .addTo:hover { background: #1f2937; border-color: #1f2937; }
     .lrow { height: var(--row); border-bottom: 1px solid #d9dce1; cursor: pointer; }
     .lrow:hover { background: #f3f4f6; }
     .lrow.sel { background: #eff6ff; }
@@ -150,14 +137,17 @@
     .lrow .grip { color: #9ca3af; cursor: grab; text-align: center; touch-action: none; user-select: none; -webkit-user-select: none; }
     .lrow .start { font-size: 0.85rem; color: #4b5563; white-space: nowrap; }
     /* The header of a project, when several are shown */
-    .lrow.head { height: var(--prow); grid-template-columns: 1.4rem minmax(0, 1fr) auto; background: #eceef1; cursor: default; }
+    .lrow.head { height: var(--prow); padding-top: 2px; grid-template-columns: 1.4rem minmax(0, 1fr) auto auto; background: #eceef1; cursor: default; }
     .lrow.head { box-shadow: inset 0 2px #8b929c; } /* a line above each project, as in the calendar */
     .lrow.head .name { font-weight: 700; }
-    .lrow.head .hide { border: none; background: none; color: #4b5563; padding: 0.1rem 0.4rem; }
-    .several #add { visibility: hidden; } /* each project has its own */
+    .lrow.head .kind { font-size: 0.75rem; color: #4b5563; }
+    @media (hover: hover) { .lrow.head:not(:hover, :focus-within) :is(.kind, .hide) { opacity: 0; } } /* always there on touch screens */
+    .lrow.head .hide { border: none; background: none; color: #4b5563; padding: 4px 6px; }
+    .lrow.head .hide:hover { color: #111827; }
     .lrow .name { border: none; background: none; padding: 0.1rem 0; text-align: left; overflow: hidden; text-overflow: ellipsis; }
 
     #body { cursor: crosshair; }
+    .none #body { cursor: default; }
     .task { cursor: grab; }
     .task * { touch-action: none; } /* on the shapes: it is not inherited from the group */
     .task .edge { cursor: ew-resize; }
@@ -232,20 +222,21 @@
       :root { --list: 140px; }
       body { padding: 0.5rem; }
       .lrow, #corner { grid-template-columns: 1.1rem minmax(0, 1fr); }
-      .lrow .start, #corner .wide { display: none; }
+      .lrow .start, .lrow .kind, #corner .wide { display: none; }
     }
   </style>
 </head>
 <body>
   <div class="bar">
     <div id="proj">
-      <button id="projBtn" aria-expanded="false" aria-controls="menu" title="Projects and CSV"><span></span><span aria-hidden="true">▾</span></button>
+      <button id="projBtn" aria-expanded="false" aria-controls="menu" title="Projects" aria-label="Projects"><svg width="16" height="14" aria-hidden="true"><path d="M0 2H16M0 7H16M0 12H16" stroke="currentColor" stroke-width="2"/></svg></button>
+      <button id="csvIn" title="Open CSV: adds the projects in the file, or updates the ones you have" aria-label="Open CSV"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M8 11V2M4 6L8 2L12 6M1 10V15H15V10"/></svg></button>
+      <button id="csvOut" aria-label="Download CSV"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M8 1V10M4 6L8 10L12 6M1 10V15H15V10"/></svg></button>
       <div id="menu" hidden>
-        <p id="projTip">Tick projects to see them together</p>
-        <div id="projList" role="group" aria-label="Projects"></div>
-        <hr>
         <button id="projNew">New project…</button>
-        <button id="csvIn" title="Loads the file as a new project">Open CSV…</button>
+        <hr>
+        <p id="projTip">Check to display</p>
+        <div id="projList" role="group" aria-label="Projects"></div>
       </div>
     </div>
     <span class="gap"></span>
@@ -257,7 +248,7 @@
   </div>
 
   <div id="scroller">
-    <div id="corner"><button id="add" class="main" title="Add a task" aria-label="Add a task"><svg width="12" height="12" aria-hidden="true"><path d="M6 1V11M1 6H11" stroke="currentColor" stroke-width="2.5"/></svg></button><span>Task</span><span class="wide">Start</span></div>
+    <div id="corner"><span></span><span>Task</span><span class="wide">Start</span></div>
     <div id="headWrap"><svg id="head"></svg></div>
     <div id="list"></div>
     <svg id="body"><g id="grid"></g><g id="marks"></g><g id="hot" class="link sel" pointer-events="none"></g></svg>
@@ -290,7 +281,7 @@
       </div>
       <label id="dWithRow"><input type="checkbox" id="dWith"> Show it together with what's open now</label>
       <div class="end">
-        <button type="button" id="dDel">Delete project</button><button type="button" id="dCsv">Save CSV</button>
+        <button type="button" id="dDel" title="Delete this project">Delete</button><button type="button" id="dCsv">Download CSV</button>
         <span></span>
         <button type="button" id="dCancel">Cancel</button><button id="dOk" class="main"></button>
       </div>
@@ -382,7 +373,7 @@
     }
 
     let store, saved;
-    let P; // the project being edited: one of those shown
+    let P; // the project being edited: one of those shown, if any is
     let selTask = null, selLink = null; // a task id; { from, to }
     let zoom = 'day';
     let v0 = null, v1 = null; // first and last (exclusive) day drawn
@@ -396,16 +387,17 @@
     function useStore(s) {
       store = s;
       P = store.projects.find((p) => p.id === store.cur) || store.projects[0];
-      store.shown = (store.shown || []).filter((id) => store.projects.some((p) => p.id === id));
-      if (!store.shown.length) store.shown = [P.id];
-      if (!store.shown.includes(P.id)) P = shown()[0];
+      const were = store.shown; // empty when all are hidden on purpose
+      store.shown = (were || []).filter((id) => store.projects.some((p) => p.id === id));
+      if (!store.shown.length && were?.length !== 0) store.shown = [P.id];
+      if (store.shown.length && !store.shown.includes(P.id)) P = shown()[0];
       store.cur = P.id;
     }
     const shown = () => store.projects.filter((p) => store.shown.includes(p.id));
     const several = () => store.shown.length > 1;
-    // Each row: a task, or only a project for its header (there when several are shown), its top and height
+    // Each row: a task, or only a project for its header, its top and height
     function rows() {
-      const R = shown().flatMap((p) => [...(several() ? [{ p, h: PROW }] : []), ...p.tasks.map((t) => ({ p, t, h: ROW }))]);
+      const R = shown().flatMap((p) => [{ p, h: PROW }, ...p.tasks.map((t) => ({ p, t, h: ROW }))]);
       let y = 0;
       for (const r of R) { r.y = y; y += r.h; }
       return R;
@@ -422,7 +414,7 @@
         localStorage.setItem(KEY, saved);
         storageOk = true;
       } catch {
-        if (storageOk) toast('The browser is not letting this page save. Use Save CSV to keep your work.');
+        if (storageOk) toast('The browser is not letting this page save. Use Download CSV to keep your work.');
         storageOk = false;
       }
     }
@@ -537,31 +529,31 @@
     }
 
     function renderBars() { // the toolbars
-      const title = several() ? `${store.shown.length} projects` : P.name || 'Untitled', many = store.projects.length > 1;
-      $('projBtn').firstElementChild.textContent = title;
-      document.body.classList.toggle('several', several());
+      const none = !store.shown.length, title = several() || none ? '' : P.name || 'Untitled', many = store.projects.length > 1;
+      document.body.classList.toggle('none', none);
       const html = store.projects.map((p) => {
         const on = store.shown.includes(p.id), name = esc(p.name || 'Untitled');
         return `<div data-id="${esc(p.id)}"${on ? ' class="on"' : ''}>
-          ${many ? `<input type="checkbox" aria-label="Show ${name}"${on ? ' checked' : ''}${on && !several() ? ' disabled' : ''}>` : ''}
-          <button class="open" title="${many ? 'Show only this project' : ''}">${name}</button><button class="edit" title="Rename, save as CSV or delete" aria-label="Edit ${name}">⋯</button></div>`;
+          <input type="checkbox" aria-label="Show ${name}"${on ? ' checked' : ''}>
+          <button class="open" title="${many ? 'Show only this project' : ''}">${name}</button><button class="edit" title="Rename, download as CSV or delete" aria-label="Edit ${name}">⋯</button></div>`;
       }).join('');
       if ($('projList').dataset.html !== html) { $('projList').innerHTML = html; $('projList').dataset.html = html; }
-      $('projTip').hidden = !many;
+      $('csvOut').disabled = none;
+      $('csvOut').title = none ? 'Download CSV: no project is displayed' : `Download CSV: saves the ${many ? 'selected projects in one file' : 'project as a file'}`;
       for (const b of $('zoom').children) b.setAttribute('aria-pressed', b.dataset.z === zoom);
-      document.title = `${title} | Project Planner`;
+      document.title = title ? `${title} | Project Planner` : 'Project Planner';
     }
 
     function renderGrid(w, h) {
+      const now = today();
       let s = '';
       for (let n = v0; n < v1; n++) {
         const x = X(n), first = parts(n).d === 1;
-        if (zoom !== 'month' && isWeekend(n)) s += `<rect x="${x}" width="${px()}" height="${h}" fill="#e9ebee"/>`;
+        if (n === now) s += `<rect x="${x}" width="${px()}" height="${h}" fill="${zoom === 'month' ? '#fca5a5' : '#fedada'}"/>`; // stronger where it is narrow
+        else if (zoom !== 'month' && isWeekend(n)) s += `<rect x="${x}" width="${px()}" height="${h}" fill="#e9ebee"/>`;
         if (first) s += `<path d="M${x + 0.5} 0V${h}" stroke="#a8aeb8"/>`;
         else if (zoom === 'day' || (zoom === 'week' && weekday(n) === 1)) s += `<path d="M${x + 0.5} 0V${h}" stroke="#d9dce1"/>`;
       }
-      const tx = X(today()) + px() / 2;
-      s += `<path d="M${tx} 0V${h}" stroke="#ef4444" stroke-dasharray="2 2"/>`;
       $('grid').innerHTML = s;
     }
 
@@ -607,9 +599,10 @@
         $('list').dataset.key = key;
         $('list').innerHTML = R.map(({ p, t }) => (!t ? `
           <div class="lrow head" data-project="${esc(p.id)}">
-            <button class="addTo main" title="Add a task to this project" aria-label="Add a task to this project"><svg width="12" height="12" aria-hidden="true"><path d="M6 1V11M1 6H11" stroke="currentColor" stroke-width="2.5"/></svg></button>
-            <button class="name" title="Rename, save as CSV or delete"></button>
-            <button class="hide" title="Hide this project" aria-label="Hide this project">✕</button>
+            <button class="addTo" title="Add a task to this project" aria-label="Add a task to this project"><svg width="11" height="11" aria-hidden="true"><path d="M5.5 0V11M0 5.5H11" stroke="currentColor" stroke-width="3"/></svg></button>
+            <button class="name" title="Project: click to rename, download as CSV or delete"></button>
+            <span class="kind">Project</span>
+            <button class="hide" title="Hide this project" aria-label="Hide this project"><svg width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M1 7Q9 -3.5 17 7Q9 17.5 1 7Z"/><circle cx="9" cy="7" r="2.5" fill="currentColor" stroke="none"/></svg></button>
           </div>` : `
           <div class="lrow" data-id="${esc(t.id)}" title="Click to edit">
             <span class="grip" title="Drag to reorder">⠿</span>
@@ -630,6 +623,7 @@
         for (const [cls, v] of [['.name', t.name || 'Untitled'], ['.start', short(t.start)]]) row.querySelector(cls).textContent = v;
       }
       $('hint').hidden = R.some((r) => r.t);
+      $('hint').textContent = !store.shown.length ? 'No projects displayed. Check one in the ☰ menu.' : matchMedia('(hover: none)').matches ? 'Tap + to add a task' : 'Drag on the calendar to add a task';
     }
 
     const measure = document.createElement('canvas').getContext('2d');
@@ -937,6 +931,7 @@
     $('body').addEventListener('pointerdown', (e) => {
       if (e.button !== 0 || drag) return;
       if (document.activeElement?.matches('input, select')) document.activeElement.blur(); // commit typing first
+      if (!store.shown.length) return; // nowhere to add a task
       if (e.target.closest('#unlink')) { removeLink(selLink.from, selLink.to); return; }
       const g = e.target.closest('.task'), link = e.target.closest('.link');
       closePop();
@@ -1085,7 +1080,6 @@
     });
 
     // ---------- Toolbar ----------
-    $('add').onclick = () => addTask(snap(today()), 3);
     $('today').onclick = () => scrollToDay(today());
     $('zoom').onclick = (e) => { if (e.target.dataset.z) setZoom(e.target.dataset.z); };
     function closeMenu() {
@@ -1117,7 +1111,7 @@
       if (e.target.matches('.edit')) { closeMenu(); editProject(p); }
       else if (e.target.matches('.open')) {
         closeMenu();
-        if (p === P && !several()) return;
+        if (p === P && store.shown.length === 1) return;
         store.shown = [p.id];
         store.cur = p.id;
         useStore(store);
@@ -1130,10 +1124,12 @@
       show(store.projects.find((p) => p.id === id), e.target.checked);
       $('projList').querySelector(`[data-id="${id}"] input`)?.focus(); // the list was redrawn
     };
-    function addProject(p, together = several()) {
-      store.projects.push(p);
-      store.shown = together ? [...store.shown, p.id] : [p.id];
-      store.cur = p.id;
+    function addProjects(ps, together = several()) { // or only shows them, if they are here already
+      closePop();
+      selLink = null;
+      store.projects.push(...ps.filter((p) => !store.projects.includes(p)));
+      store.shown = [...new Set([...(together ? store.shown : []), ...ps.map((p) => p.id)])];
+      store.cur = ps[0].id;
       useStore(store);
       commit();
       openView();
@@ -1190,23 +1186,40 @@
       if (editing) { editing.name = name || editing.name; finishEdit(); return; }
       const title = name || $('dName').placeholder;
       const src = from() === 'copy' && store.projects.find((p) => p.id === $('dSrc').value);
-      addProject(src ? copyProject(src, title, parseDay($('dStart').value) ?? today()) : newProject(title), $('dWith').checked);
+      addProjects([src ? copyProject(src, title, parseDay($('dStart').value) ?? today()) : newProject(title)], $('dWith').checked);
     };
     $('dCancel').onclick = () => $('dlg').close();
     $('dDel').onclick = () => { $('dlg').close(); deleteProject(editing); };
-    $('dCsv').onclick = () => { $('dlg').close(); saveCsv(editing); };
+    $('dCsv').onclick = () => { $('dlg').close(); saveCsv([editing]); };
 
     // ---------- CSV ----------
-    function toCsv(p) {
-      const q = (v) => (/[",;\t\r\n]|^\s|\s$/.test(v) ? `"${String(v).replace(/"/g, '""')}"` : v);
-      const no = new Map(p.tasks.map((t, i) => [t.id, i + 1]));
-      const lines = p.tasks.map((t, i) => [i + 1, t.name, iso(t.start), iso(endOf(t) - 1), total(t), t.who, t.progress, t.color, t.deps.map((d) => no.get(d)).join(' ')]);
-      return [['ID', 'Task', 'Start', 'End', 'Days', 'Who', 'Done %', 'Color', 'Depends on'], ...lines].map((r) => r.map(q).join(',')).join('\r\n') + '\r\n';
+    // What each project is called in a file: two of the same name are told apart by a number
+    function csvNames() {
+      const names = new Map(), used = new Set();
+      for (const p of store.projects) {
+        const base = (p.name || 'Untitled').trim();
+        let name = base;
+        for (let k = 2; used.has(name.toLowerCase()); k++) name = `${base} (${k})`;
+        used.add(name.toLowerCase());
+        names.set(p, name);
+      }
+      return names;
     }
-    function saveCsv(p) {
+    const fileName = (name) => name.replace(/[\\/:*?"<>|]+/g, '-');
+    // Several projects go into one file, with a column that tells them apart
+    function toCsv(ps) {
+      const q = (v) => (/[",;\t\r\n]|^\s|\s$/.test(v) ? `"${String(v).replace(/"/g, '""')}"` : v);
+      const no = new Map(ps.flatMap((p) => p.tasks).map((t, i) => [t.id, i + 1])), names = csvNames();
+      const lines = ps.flatMap((p) => {
+        return p.tasks.map((t) => [names.get(p), no.get(t.id), t.name, iso(t.start), iso(endOf(t) - 1), total(t), t.who, t.progress, t.color, t.deps.map((d) => no.get(d)).join(' ')]);
+      });
+      return [['Project', 'ID', 'Task', 'Start', 'End', 'Days', 'Who', 'Done %', 'Color', 'Depends on'], ...lines]
+        .map((r) => (ps.length > 1 ? r : r.slice(1)).map(q).join(',')).join('\r\n') + '\r\n';
+    }
+    function saveCsv(ps) {
       const a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob(['﻿' + toCsv(p)], { type: 'text/csv' })); // the BOM tells Excel it's UTF-8
-      a.download = `${(p.name || 'gantt').replace(/[\\/:*?"<>|]+/g, '-')}.csv`;
+      a.href = URL.createObjectURL(new Blob(['﻿' + toCsv(ps)], { type: 'text/csv' })); // the BOM tells Excel it's UTF-8
+      a.download = `${ps.length > 1 ? `projects ${iso(today())}` : fileName(csvNames().get(ps[0]))}.csv`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     }
@@ -1231,17 +1244,26 @@
       return rows.filter((r) => r.some((c) => c.trim()));
     }
 
-    function fromCsv(text, name) {
+    function fromCsv(text, name) { // a project for each name in the Project column, if there is one
       const [head, ...rows] = parseCsv(text);
       const keys = (head || []).map((h) => h.trim().toLowerCase());
       const col = (...names) => keys.findIndex((k) => names.includes(k));
       const c = {
-        id: col('id', '#'), name: col('task', 'name', 'title', 'task name'), start: col('start', 'start date', 'begin'),
+        project: col('project'), id: col('id', '#'), name: col('task', 'name', 'title', 'task name'), start: col('start', 'start date', 'begin'),
         end: col('end', 'end date', 'finish', 'due', 'due date', 'last day'), days: col('days', 'duration'), who: col('who', 'assignee', 'owner', 'resource'),
         progress: col('done %', 'done', 'progress', '% complete', '%'), color: col('color', 'colour'), deps: col('depends on', 'dependencies', 'deps', 'predecessors', 'after'),
       };
-      if (c.name < 0) throw new Error('The first row needs a "Task" column. Others: ID, Start, End, Days, Who, Done %, Color, Depends on.');
+      if (c.name < 0) throw new Error('The first row needs a "Task" column. Others: Project, ID, Start, End, Days, Who, Done %, Color, Depends on.');
       if (!rows.length) throw new Error('There are no tasks in that file.');
+      const groups = new Map();
+      for (const r of rows) {
+        const key = (c.project < 0 ? '' : (r[c.project] || '').trim()) || name;
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(r);
+      }
+      return [...groups].map(([key, group]) => fromRows(group, c, key));
+    }
+    function fromRows(rows, c, name) {
       const p = newProject(name), colors = Object.keys(COLORS), notes = [];
       let noDate = 0, badDeps = 0;
       const raw = rows.map((r, i) => {
@@ -1282,16 +1304,32 @@
       if (pushed) notes.push(`${pushed} task${pushed > 1 ? 's' : ''} moved later, to not finish before what they depend on`);
       return { p, notes };
     }
+    // The project a file's project is a version of, by its name
+    function sameProject(name, fromFile) {
+      const names = [...csvNames()], find = (n) => names.find(([, own]) => (fromFile ? fileName(own) : own).toLowerCase() === n.toLowerCase())?.[0];
+      return find(name) || (fromFile && find(name.replace(/ ?\(\d+\)$/, ''))); // browsers add " (1)" to a second download
+    }
     async function openCsv(file) {
       if (!file) return;
       try {
-        const { p, notes } = fromCsv(await file.text(), file.name.replace(/\.[^.]*$/, ''));
-        addProject(p);
-        toast(`Opened ${p.tasks.length} task${p.tasks.length === 1 ? '' : 's'} as a new project${notes.length ? `: ${notes.join('; ')}` : ''}`);
+        const base = file.name.replace(/\.[^.]*$/, ''), all = fromCsv(await file.text(), base);
+        for (const o of all) {
+          o.old = sameProject(o.p.name, o.p.name === base);
+          o.kind = !o.old ? 'new' : toCsv([o.old]) === toCsv([o.p]) ? 'same' : 'changed';
+        }
+        const of = (kind) => all.filter((o) => o.kind === kind), list = (os) => os.map((o) => `“${o.old?.name || o.p.name}”`).join(', ');
+        const changed = of('changed'), one = changed.length === 1;
+        const replace = changed.length > 0 && confirm(`${list(changed)} ${one ? 'is' : 'are'} already here, with different tasks.\n\nReplace ${one ? 'it' : 'them'} with the file’s version${one ? '' : 's'}? This cannot be undone.`);
+        if (replace) for (const o of changed) o.old.tasks = o.p.tasks;
+        addProjects(all.map((o) => o.old || o.p));
+        const said = [['Added', of('new')], [replace ? 'Replaced' : 'Kept as it was:', changed], ['Already here, unchanged:', of('same')]].filter(([, os]) => os.length).map(([what, os]) => `${what} ${list(os)}`);
+        const notes = all.filter((o) => o.kind === 'new' || (replace && o.kind === 'changed')).flatMap((o) => o.notes.map((n) => (all.length > 1 ? `${o.p.name}: ${n}` : n)));
+        toast([...said, ...notes].join('. '));
       } catch (err) {
         toast(`Could not open ${file.name}. ${err.message}`);
       }
     }
+    $('csvOut').onclick = () => { closeMenu(); saveCsv(shown()); };
     $('csvIn').onclick = () => { closeMenu(); $('file').click(); };
     $('file').onchange = () => { openCsv($('file').files[0]); $('file').value = ''; };
     const hasFile = (e) => e.dataTransfer?.types.includes('Files');
@@ -1320,7 +1358,6 @@
     });
 
     try { const z = localStorage.getItem(ZKEY); if (ZOOM[z]) zoom = z; } catch { /* keep the default */ }
-    $('hint').textContent = matchMedia('(hover: none)').matches ? 'Tap + to add a task' : 'Drag on the calendar to add a task';
     useStore(load());
     persist();
     openView();

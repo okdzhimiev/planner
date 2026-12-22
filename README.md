@@ -1,3 +1,5 @@
+<img src="icon.svg" width="96" alt="">
+
 # Project Planner
 Drag-and-drop Gantt chart in a single HTML file.
 - Single Page Application.
@@ -9,23 +11,23 @@ Drag-and-drop Gantt chart in a single HTML file.
 ![Screenshot](screenshot.png)
 
 ## Features
-- **Create a task:** drag across empty space, double-click, or use the **+** button above the task list.
+- **Create a task:** drag across empty space, double-click, or use the **+** button next to the project's name.
 - **Move, reorder, resize:** drag a bar sideways, up or down, or by its edges.
 - **Connect tasks:** drag from the dot at a bar's end to another bar. Connections that would make a loop are refused.
 - **Remove a connection:** click the arrow, then its ✕ or press Delete.
 - **Edit:** click a bar to change its name, dates, person, % done, color and dependencies.
 - **Dependent tasks are pushed:** a task may overlap the tasks it depends on, but it can't finish before they do. When one of them slips, it moves later as needed.
 - **Weekends are skipped** in the middle of a task. A task can still start or end on a weekend, or be all on one: those days count.
-- **Several projects:** open one, or tick several in the project menu to see them together on one calendar.
+- **Several projects:** open one, or check several in the project menu to see them together on one calendar, or hide them all.
 - **New project:** start empty or with a copy of another project, moved to a new first day.
 - **Zoom** by days, weeks or months.
 - **Keyboard**, with a task selected: ← → moves it, Shift+← → changes its length, Delete removes it.
 
 ## Saving
-Projects are saved in the browser's local storage, so clearing the site data deletes them. Use **Save CSV** (under ⋯ next to the project's name in the menu) for backups or to move a project to another computer.
+Projects are saved in the browser's local storage, so clearing the site data deletes them. Use **Download CSV** (the down arrow next to the menu), which saves all ticked projects in one file, for backups or to move a project to another computer.
 
 ## CSV
-**Open CSV**, or dropping a file on the page, loads it as a new project. Only the `Task` column is required:
+**Open CSV** (the up arrow), or dropping a file on the page, loads it as a new project, or as several if it has a `Project` column. A project you already have (same name) is not added twice: if the tasks differ, you are asked whether to replace them. Only the `Task` column is required:
 
 ```csv
 ID,Task,Start,End,Days,Who,Done %,Color,Depends on
