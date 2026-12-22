@@ -9,15 +9,15 @@ Drag-and-drop Gantt chart in a single HTML file.
 ![Screenshot](screenshot.png)
 
 ## Features
-- **Create a task:** drag across empty space, double-click, or use **+ Task**.
+- **Create a task:** drag across empty space, double-click, or use the **+** button above the task list.
 - **Move, reorder, resize:** drag a bar sideways, up or down, or by its edges.
 - **Connect tasks:** drag from the dot at a bar's end to another bar. Connections that would make a loop are refused.
 - **Remove a connection:** click the arrow, then its ✕ or press Delete.
 - **Edit:** click a bar to change its name, dates, person, % done, color and dependencies.
 - **Push dependent tasks:** when a task slips, the tasks that depend on it move too. With this off, conflicts show as red dashed arrows.
 - **Skip weekends:** durations count Monday to Friday only.
-- **Several projects**, undo and redo, and zoom by days, weeks or months.
-- **Keyboard**, with a task selected: ← → moves it, Shift+← → changes its length, Delete removes it. Ctrl+Z / Ctrl+Shift+Z undo and redo.
+- **Several projects**, and zooming by days, weeks or months.
+- **Keyboard**, with a task selected: ← → moves it, Shift+← → changes its length, Delete removes it.
 
 ## Saving
 Projects are saved in the browser's local storage, so clearing the site data deletes them. Use **Save CSV** for backups or to move a project to another computer.

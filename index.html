@@ -113,7 +113,8 @@
       gap: 0.25rem;
       padding: 0 0.3rem;
     }
-    #corner { font-size: 0.85rem; color: #374151; align-items: end; padding-bottom: 0.2rem; }
+    #corner { font-size: 0.85rem; color: #374151; align-items: center; }
+    #add { width: 1.4rem; height: 1.4rem; padding: 0; line-height: 1; justify-self: end; } /* above the grips */
     .lrow { height: var(--row); border-bottom: 1px solid #d9dce1; cursor: pointer; }
     .lrow:hover { background: #f3f4f6; }
     .lrow.sel { background: #eff6ff; }
@@ -191,12 +192,7 @@
       border-radius: 6px;
       padding: 0.5rem 0.9rem;
       font-size: 0.9rem;
-      display: flex;
-      align-items: center;
-      gap: 0.8rem;
     }
-    #toast[hidden] { display: none; }
-    #toast button { background: none; border: none; color: #93c5fd; padding: 0; font-weight: 600; }
     body.dropping #scroller { outline: 3px dashed #3b82f6; outline-offset: -3px; }
 
     @media (max-width: 700px) {
@@ -225,9 +221,6 @@
         <button id="csvOut">Save CSV</button>
       </div>
     </div>
-    <button id="add" class="main">+ Task</button>
-    <button id="undo" title="Ctrl+Z">Undo</button>
-    <button id="redo" title="Ctrl+Shift+Z">Redo</button>
     <span class="gap"></span>
     <button id="today">Today</button>
     <span class="seg" id="zoom" role="group" aria-label="Zoom">
@@ -237,7 +230,7 @@
   </div>
 
   <div id="scroller">
-    <div id="corner"><span></span><span>Task</span><span class="wide">Start</span></div>
+    <div id="corner"><button id="add" class="main" title="Add a task" aria-label="Add a task">+</button><span>Task</span><span class="wide">Start</span></div>
     <div id="headWrap"><svg id="head"></svg></div>
     <div id="list"></div>
     <svg id="body"><g id="grid"></g><g id="marks"></g></svg>
@@ -255,7 +248,7 @@
     <span class="top">Depends on</span><div id="pDeps"></div>
     <div class="full"><button id="pDel">Delete task</button><button id="pClose">Close</button></div>
   </div>
-  <div id="toast" role="status" hidden><span></span><button>Undo</button></div>
+  <div id="toast" role="status" hidden></div>
 
   <script type="module">
     const $ = (id) => document.getElementById(id);
@@ -334,7 +327,6 @@
     }
 
     let store, saved, P;
-    let undoStack = [], redoStack = [];
     let selTask = null, selLink = null; // a task id; { from, to }
     let zoom = 'day';
     let v0 = null, v1 = null; // first and last (exclusive) day drawn
@@ -360,24 +352,9 @@
         storageOk = false;
       }
     }
-    // Every finished edit ends here: one undo step
+    // Every finished edit ends here
     function commit() {
-      if (JSON.stringify(store) === saved) return;
-      undoStack.push(saved);
-      if (undoStack.length > 200) undoStack.shift();
-      redoStack = [];
-      persist();
-    }
-    function timeTravel(from, to) {
-      if (!from.length || drag) return;
-      to.push(saved);
-      const before = P.id;
-      useStore(JSON.parse(from.pop()));
-      persist();
-      if (selTask && !byId(selTask)) closePop();
-      selLink = null;
-      $('toast').hidden = true;
-      if (P.id !== before) openView(); else render();
+      if (JSON.stringify(store) !== saved) persist();
     }
 
     // ---------- Scheduling ----------
@@ -460,8 +437,6 @@
       $('projList').hidden = store.projects.length < 2; // nothing to switch to
       $('auto').checked = P.auto;
       $('skip').checked = P.skip;
-      $('undo').disabled = !undoStack.length;
-      $('redo').disabled = !redoStack.length;
       for (const b of $('zoom').children) b.setAttribute('aria-pressed', b.dataset.z === zoom);
       document.title = `${P.name || 'Untitled'} | Project Planner`;
     }
@@ -642,9 +617,8 @@
     }
 
     let toastTimer;
-    function toast(text, undoable = false) {
-      $('toast').firstElementChild.textContent = text;
-      $('toast').lastElementChild.hidden = !undoable;
+    function toast(text) {
+      $('toast').textContent = text;
       $('toast').hidden = false;
       clearTimeout(toastTimer);
       toastTimer = setTimeout(() => { $('toast').hidden = true; }, 6000);
@@ -669,7 +643,7 @@
       for (const o of P.tasks) o.deps = o.deps.filter((d) => d !== id);
       closePop();
       finishEdit();
-      toast(`Deleted "${t.name}"`, true);
+      toast(`Deleted "${t.name}"`);
     }
     function addLink(from, to) {
       const problem = linkProblem(from, to);
@@ -921,13 +895,7 @@
         else { closePop(); selLink = null; renderMarks(); }
         return;
       }
-      if (drag || e.target.matches('input:not([type="checkbox"]), select')) return; // typing, with the browser's own undo
-      const key = e.key.toLowerCase();
-      if ((e.ctrlKey || e.metaKey) && (key === 'z' || key === 'y')) {
-        e.preventDefault();
-        if (key === 'y' || e.shiftKey) timeTravel(redoStack, undoStack); else timeTravel(undoStack, redoStack);
-        return;
-      }
+      if (drag || e.target.matches('input:not([type="checkbox"]), select')) return; // typing
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === 'Delete' || e.key === 'Backspace') {
         if (selLink) removeLink(selLink.from, selLink.to);
@@ -944,9 +912,6 @@
 
     // ---------- Toolbar ----------
     $('add').onclick = () => addTask(today(), 3);
-    $('undo').onclick = () => timeTravel(undoStack, redoStack);
-    $('redo').onclick = () => timeTravel(redoStack, undoStack);
-    $('toast').lastElementChild.onclick = () => timeTravel(undoStack, redoStack);
     $('today').onclick = () => scrollToDay(today());
     $('zoom').onclick = (e) => { if (e.target.dataset.z) setZoom(e.target.dataset.z); };
     $('auto').onchange = () => { P.auto = $('auto').checked; normalize(); finishEdit(); };
@@ -987,7 +952,7 @@
       useStore(store);
       commit();
       openView();
-      toast(`Deleted project "${name}"`, true);
+      toast(`Deleted project "${name}"`);
     };
 
     // ---------- CSV ----------
@@ -1085,7 +1050,7 @@
       try {
         const { p, notes } = fromCsv(await file.text(), file.name.replace(/\.[^.]*$/, ''));
         addProject(p);
-        toast(`Opened ${p.tasks.length} task${p.tasks.length === 1 ? '' : 's'} as a new project${notes.length ? `: ${notes.join('; ')}` : ''}`, true);
+        toast(`Opened ${p.tasks.length} task${p.tasks.length === 1 ? '' : 's'} as a new project${notes.length ? `: ${notes.join('; ')}` : ''}`);
       } catch (err) {
         toast(`Could not open ${file.name}. ${err.message}`);
       }
@@ -1114,13 +1079,11 @@
       if (s.projects.some((p) => p.id === mine)) s.cur = mine;
       useStore(s);
       saved = JSON.stringify(store);
-      undoStack = [];
-      redoStack = [];
       if (P.id === mine) render(); else openView();
     });
 
     try { const z = localStorage.getItem(ZKEY); if (ZOOM[z]) zoom = z; } catch { /* keep the default */ }
-    $('hint').textContent = matchMedia('(hover: none)').matches ? 'Tap + Task to add a task' : 'Drag on the calendar to add a task';
+    $('hint').textContent = matchMedia('(hover: none)').matches ? 'Tap + to add a task' : 'Drag on the calendar to add a task';
     useStore(load());
     persist();
     openView();
