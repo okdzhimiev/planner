@@ -37,7 +37,7 @@ ID,Task,Start,End,Days,Who,Done %,Color,Depends on
 - `End` is the last day of the task. Give either `End` or `Days`; if both are there, `End` is used.
 - `Depends on` lists IDs separated by spaces, or task names separated by semicolons.
 - Dates like `12/14/2026` are read month first.
-- Colors: blue, green, red, amber, purple, gray.
+- Colors: blue, green, red, amber, yellow, purple, gray.
 
 ## License
 Copyright (C) 2026 Oleg Dzhimiev
