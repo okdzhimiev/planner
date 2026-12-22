@@ -146,7 +146,7 @@
     .lrow .grip { color: #9ca3af; cursor: grab; text-align: center; touch-action: none; user-select: none; -webkit-user-select: none; }
     .lrow .start { font-size: 0.85rem; color: #4b5563; white-space: nowrap; }
     /* The header of a project, when several are shown */
-    .lrow.head { height: var(--prow); padding-top: 2px; grid-template-columns: 1.4rem minmax(0, 1fr) auto auto; background: #eceef1; cursor: default; }
+    .lrow.head { height: var(--prow); padding-top: 2px; grid-template-columns: 1.4rem minmax(0, 1fr) auto auto; background: #d5d9e0; cursor: default; }
     .lrow.head { box-shadow: inset 0 2px #8b929c; } /* a line above each project, as in the calendar */
     .lrow.head .name { font-weight: 700; }
     .lrow.head .kind { font-size: 0.75rem; color: #4b5563; }
@@ -703,8 +703,8 @@
         }
       }
       R.forEach(({ t, y: rowY, h }) => {
-        if (!t) { // a project's header
-          bars += `<rect y="${rowY}" width="${X(v1)}" height="${h - 1}" fill="#64748b" opacity="0.13" pointer-events="none"/>`;
+        if (!t) { // a project's header: a plain band over the grid
+          bars += `<rect y="${rowY}" width="${X(v1)}" height="${h - 1}" fill="#d5d9e0" pointer-events="none"/>`;
           bars += `<rect y="${rowY}" width="${X(v1)}" height="2" fill="#8b929c" pointer-events="none"/>`;
           return;
         }
