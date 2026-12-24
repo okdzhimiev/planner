@@ -22,7 +22,7 @@
   <meta name="twitter:card" content="summary_large_image">
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    :root { --list: 290px; --row: 48px; --prow: 30px; --head: 48px; }
+    :root { --row: 48px; --prow: 30px; --head: 48px; }
     body {
       font-family: system-ui, -apple-system, sans-serif;
       background: #fafafa;
@@ -111,13 +111,14 @@
     .seg button:last-child { border-radius: 0 4px 4px 0; }
     .seg button[aria-pressed="true"] { background: #e5e7eb; font-weight: 600; }
 
-    /* One scroller: the header sticks to the top, the task list to the left */
+    /* One scroller: the calendar's header sticks to the top, the projects' to the left */
     #scroller {
       flex: 1;
       min-height: 0;
       overflow: auto;
       display: grid;
-      grid-template-columns: var(--list) max-content;
+      container-type: inline-size;
+      grid-template-columns: max-content;
       grid-template-rows: var(--head) max-content;
       align-content: start;
       background: white;
@@ -125,38 +126,24 @@
       border-radius: 2px;
       box-shadow: 0 1px 6px rgba(0,0,0,0.08);
     }
-    #corner, #list { position: sticky; left: 0; background: white; border-right: 1px solid #d1d5db; }
-    #corner { top: 0; z-index: 4; background: #e5e7eb; }
-    #headWrap { position: sticky; top: 0; z-index: 2; background: #e5e7eb; }
-    #list { z-index: 3; }
+    #headWrap { position: sticky; top: 0; z-index: 4; background: #e5e7eb; }
+    /* Over the calendar, row by row. The bars have the names of the tasks: here they are only for the keyboard */
+    #list, #body { grid-area: 2 / 1; }
+    #list { position: sticky; left: 0; z-index: 3; width: 100cqw; align-self: start; pointer-events: none; }
     svg { display: block; user-select: none; -webkit-user-select: none; }
     svg text { font-family: inherit; }
 
-    .lrow, #corner {
-      display: grid;
-      grid-template-columns: 1.4rem minmax(0, 1fr) 4rem;
-      align-items: center;
-      gap: 7px;
-      padding: 0 0.3rem;
-    }
-    #corner { font-size: 0.85rem; color: #374151; align-items: center; padding-top: 1px; }
-    .lrow .addTo { width: 21px; height: 21px; padding: 0; color: white; background: #4b5563; border-color: #4b5563; border-radius: 3px; display: grid; place-content: center; justify-self: end; } /* above the grips */
+    .lrow { height: var(--row); display: flex; align-items: center; padding: 0 0.3rem; }
+    .lrow .name { overflow: hidden; text-overflow: ellipsis; }
+    .lrow:not(.head) .name:not(:focus-visible) { opacity: 0; }
+    .lrow.head { height: var(--prow); padding-top: 2px; gap: 7px; background: #d5d9e0; pointer-events: auto; }
+    .lrow.head { box-shadow: inset 0 2px #8b929c, inset 0 -1px #d9dce1; } /* a line above each project, as in the calendar */
+    .lrow.head .name { border: none; background: none; padding: 0.1rem 0; font-weight: 700; }
+    .lrow .addTo { flex: none; width: 21px; height: 21px; padding: 0; color: white; background: #4b5563; border-color: #4b5563; border-radius: 3px; display: grid; place-content: center; }
     .lrow .addTo:hover { background: #1f2937; border-color: #1f2937; }
-    .lrow { height: var(--row); border-bottom: 1px solid #d9dce1; cursor: pointer; }
-    .lrow:hover { background: #f3f4f6; }
-    .lrow.sel { background: #eff6ff; }
-    .lrow.dragging { background: #dbeafe; }
-    .lrow .grip { color: #9ca3af; cursor: grab; text-align: center; touch-action: none; user-select: none; -webkit-user-select: none; }
-    .lrow .start { font-size: 0.85rem; color: #4b5563; white-space: nowrap; }
-    /* The header of a project, when several are shown */
-    .lrow.head { height: var(--prow); padding-top: 2px; grid-template-columns: 1.4rem minmax(0, 1fr) auto auto; background: #d5d9e0; cursor: default; }
-    .lrow.head { box-shadow: inset 0 2px #8b929c; } /* a line above each project, as in the calendar */
-    .lrow.head .name { font-weight: 700; }
-    .lrow.head .kind { font-size: 0.75rem; color: #4b5563; }
-    @media (hover: hover) { .lrow.head:not(:hover, :focus-within) :is(.kind, .hide) { opacity: 0; } } /* always there on touch screens */
-    .lrow.head .hide { border: none; background: none; color: #4b5563; padding: 4px 6px; }
-    .lrow.head .hide:hover { color: #111827; }
-    .lrow .name { border: none; background: none; padding: 0.1rem 0; text-align: left; overflow: hidden; text-overflow: ellipsis; }
+    .lrow .hide { flex: none; border: none; background: none; color: #4b5563; padding: 4px 6px; }
+    .lrow .hide:hover { color: #111827; }
+    @media (hover: hover) { .lrow:not(:hover, :focus-within) .hide { opacity: 0; } } /* always there on touch screens */
 
     #body { cursor: crosshair; }
     .none #body { cursor: default; }
@@ -178,7 +165,7 @@
     #unlink { cursor: pointer; }
 
     /* Over the calendar of an empty project */
-    #hint { position: fixed; top: 45%; left: var(--list); right: 0; padding: 0 1rem; text-align: center; color: #4b5563; pointer-events: none; }
+    #hint { position: fixed; top: 45%; left: 0; right: 0; padding: 0 1rem; text-align: center; color: #4b5563; pointer-events: none; }
     #hint[hidden] { display: none; }
 
     #pop {
@@ -232,11 +219,9 @@
     footer a { color: inherit; }
     body.dropping #scroller { outline: 3px dashed #3b82f6; outline-offset: -3px; }
 
-    @media (max-width: 700px) {
-      :root { --list: 140px; }
+    @media (max-width: 700px), (max-height: 500px) { /* phones, upright or sideways */
       body { padding: 0.5rem; }
-      .lrow, #corner { grid-template-columns: 1.1rem minmax(0, 1fr); }
-      .lrow .start, .lrow .kind, #corner .wide { display: none; }
+      footer { display: none; }
     }
   </style>
 </head>
@@ -262,7 +247,6 @@
   </div>
 
   <div id="scroller">
-    <div id="corner"><span></span><span>Task</span><span class="wide">Start</span></div>
     <div id="headWrap"><svg id="head"></svg></div>
     <div id="list"></div>
     <svg id="body"><g id="grid"></g><g id="marks"></g><g id="hot" class="link sel" pointer-events="none"></g></svg>
@@ -616,14 +600,9 @@
           <div class="lrow head" data-project="${esc(p.id)}">
             <button class="addTo" title="Add a task to this project" aria-label="Add a task to this project"><svg width="11" height="11" aria-hidden="true"><path d="M5.5 0V11M0 5.5H11" stroke="currentColor" stroke-width="3"/></svg></button>
             <button class="name" title="Project: click to rename, download as CSV or delete"></button>
-            <span class="kind">Project</span>
             <button class="hide" title="Hide this project" aria-label="Hide this project"><svg width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M1 7Q9 -3.5 17 7Q9 17.5 1 7Z"/><circle cx="9" cy="7" r="2.5" fill="currentColor" stroke="none"/></svg></button>
           </div>` : `
-          <div class="lrow" data-id="${esc(t.id)}" title="Click to edit">
-            <span class="grip" title="Drag to reorder">⠿</span>
-            <button class="name"></button>
-            <span class="start"></span>
-          </div>`)).join('');
+          <div class="lrow" data-id="${esc(t.id)}"><button class="name"></button></div>`)).join('');
       }
       syncList();
     }
@@ -631,11 +610,7 @@
       const R = rows();
       for (const [i, row] of [...$('list').children].entries()) {
         const { p, t } = R[i] || {};
-        if (!t) { if (p) row.querySelector('.name').textContent = p.name || 'Untitled'; continue; }
-        if (t.id !== row.dataset.id) continue;
-        row.classList.toggle('sel', t.id === selTask);
-        row.classList.toggle('dragging', drag?.kind === 'row' && drag.id === t.id);
-        for (const [cls, v] of [['.name', t.name || 'Untitled'], ['.start', short(t.start)]]) row.querySelector(cls).textContent = v;
+        if (p && (t || p).id === (row.dataset.id || row.dataset.project)) row.querySelector('.name').textContent = (t || p).name || 'Untitled';
       }
       $('hint').hidden = R.some((r) => r.t);
       $('hint').textContent = !store.shown.length ? 'No projects displayed. Check one in the ☰ menu.' : matchMedia('(hover: none)').matches ? 'Tap + to add a task' : 'Drag on the calendar to add a task';
@@ -770,8 +745,8 @@
       try { localStorage.setItem(ZKEY, z); } catch { /* not important */ }
     }
     function reveal(t) {
-      const sc = $('scroller'), listW = $('list').offsetWidth, x = X(t.start), { y } = rowOf(t.id);
-      if (x < sc.scrollLeft || x > sc.scrollLeft + sc.clientWidth - listW - 80) scrollToDay(t.start);
+      const sc = $('scroller'), x = X(t.start), { y } = rowOf(t.id);
+      if (x < sc.scrollLeft || x > sc.scrollLeft + sc.clientWidth - 80) scrollToDay(t.start);
       if (y < sc.scrollTop) sc.scrollTop = y;
       if (y + ROW > sc.scrollTop + sc.clientHeight - HEAD) sc.scrollTop = y + ROW - sc.clientHeight + HEAD + 10;
     }
@@ -869,7 +844,7 @@
       const w = pop.offsetWidth, h = pop.offsetHeight;
       const top = b.top + row.y, below = top + ROW + 4;
       const y = below + h <= innerHeight - 8 ? below : top - h - 4 >= 8 ? top - h - 4 : innerHeight - h - 8;
-      const x = Math.max(b.left + X(byId(selTask).start), sc.left + $('list').offsetWidth + 8);
+      const x = Math.max(b.left + X(byId(selTask).start), sc.left + 8);
       pop.style.left = `${clamp(x, 8, Math.max(8, innerWidth - w - 8))}px`;
       pop.style.top = `${Math.max(8, y)}px`;
     }
@@ -911,7 +886,7 @@
     $('pDel').onclick = () => deleteTask(selTask);
     $('pClose').onclick = () => { closePop(); renderMarks(); };
 
-    // ---------- Task list ----------
+    // ---------- Project headers, and the tasks for the keyboard ----------
     $('list').addEventListener('click', (e) => {
       const row = e.target.closest('.lrow');
       if (row?.dataset.project) {
@@ -924,7 +899,7 @@
         return;
       }
       if (row && !P.tasks.some((t) => t.id === row.dataset.id)) { closePop(); activateFor(row.dataset.id); }
-      if (row && !e.target.matches('.grip')) openPop(row.dataset.id, e.pointerType !== 'touch'); // on touch, don't bring up the keyboard
+      if (row) openPop(row.dataset.id, true);
     });
 
     // ---------- Dragging ----------
@@ -937,10 +912,10 @@
       return { p, at: r ? (r.t ? p.tasks.indexOf(r.t) + 1 : 0) : p.tasks.length };
     }
 
-    function startDrag(e, el, kind, extra) {
+    function startDrag(e, kind, extra) {
       const [x, y] = at(e);
-      drag = { el, kind, pointer: e.pointerId, x, y, snapshot: clone(P.tasks), moved: false, last: e, cx: e.clientX, cy: e.clientY, ...extra };
-      el.setPointerCapture(e.pointerId);
+      drag = { kind, pointer: e.pointerId, x, y, snapshot: clone(P.tasks), moved: false, last: e, cx: e.clientX, cy: e.clientY, ...extra };
+      $('body').setPointerCapture(e.pointerId);
     }
 
     $('body').addEventListener('pointerdown', (e) => {
@@ -955,10 +930,10 @@
         const part = e.target.closest('[data-part]')?.dataset.part;
         activateFor(g.dataset.id);
         selTask = g.dataset.id;
-        startDrag(e, $('body'), part === 'in' || part === 'out' ? 'link' : part || 'move', { id: selTask, part });
+        startDrag(e, part === 'in' || part === 'out' ? 'link' : part || 'move', { id: selTask, part });
         return; // no redraw yet: replacing the element under a finger makes the browser scroll instead
       } else if (link) { activateFor(link.dataset.to); selLink = { from: link.dataset.from, to: link.dataset.to }; }
-      else if (e.pointerType === 'mouse') { const { p, at: i } = placeAt(at(e)[1]); activate(p); startDrag(e, $('body'), 'create', { at: i }); } // on touch, dragging the calendar scrolls it
+      else if (e.pointerType === 'mouse') { const { p, at: i } = placeAt(at(e)[1]); activate(p); startDrag(e, 'create', { at: i }); } // on touch, dragging the calendar scrolls it
       renderMarks();
     });
     $('body').addEventListener('dblclick', (e) => {
@@ -968,16 +943,6 @@
       activate(place.p);
       addTask(v0 + Math.floor(x / px()), 1, place.at);
     });
-    $('list').addEventListener('pointerdown', (e) => {
-      if (e.button !== 0 || drag || !e.target.matches('.grip')) return;
-      e.preventDefault();
-      if (document.activeElement?.matches('input, select')) document.activeElement.blur();
-      closePop();
-      activateFor(e.target.closest('.lrow').dataset.id);
-      startDrag(e, $('list'), 'row', { id: e.target.closest('.lrow').dataset.id });
-      syncList();
-    });
-
     function moveRow(id, y) {
       const from = drag.snapshot.findIndex((t) => t.id === id);
       const dy = (y - drag.y) / ROW;
@@ -997,8 +962,6 @@
       const t = byId(d.id), by = Math.round((x - d.x) / px());
       if (d.kind === 'move') {
         moveBy(t, by);
-        moveRow(d.id, y);
-      } else if (d.kind === 'row') {
         moveRow(d.id, y);
       } else if (d.kind === 'right') {
         setEnd(t, endOf(t) + by);
@@ -1028,7 +991,7 @@
       if (drag.moved) {
         const sc = $('scroller'), r = sc.getBoundingClientRect(), e = drag.last, m = 30;
         const push = (v, lo, hi) => (v < lo + m ? Math.max(-14, (v - lo - m) / 3) : v > hi - m ? Math.min(14, (v - hi + m) / 3) : 0);
-        const sx = drag.kind === 'row' ? 0 : push(e.clientX, r.left + $('list').offsetWidth, r.right), sy = push(e.clientY, r.top + HEAD, r.bottom);
+        const sx = push(e.clientX, r.left, r.right), sy = push(e.clientY, r.top + HEAD, r.bottom);
         const was = [sc.scrollLeft, sc.scrollTop];
         sc.scrollLeft += sx;
         sc.scrollTop += sy;
@@ -1042,33 +1005,31 @@
       if (!d) return;
       drag = null;
       document.body.classList.remove('busy', 'linking');
-      if (d.el.hasPointerCapture(d.pointer)) d.el.releasePointerCapture(d.pointer);
+      if ($('body').hasPointerCapture(d.pointer)) $('body').releasePointerCapture(d.pointer);
       if (cancel) {
         P.tasks = d.snapshot;
         if (!byId(selTask)) selTask = null;
         render();
       } else if (!d.moved) {
         renderMarks();
-        if (d.id && d.kind !== 'row') openPop(d.id);
+        if (d.id) openPop(d.id);
       } else {
         if (d.kind === 'link' && d.over) addLink(...(d.part === 'out' ? [d.id, d.over] : [d.over, d.id]));
         finishEdit();
         if (d.kind === 'create') openPop(d.task.id, true);
       }
     }
-    for (const el of [$('body'), $('list')]) {
-      // A finger on a bar or a grip drags it; anywhere else it scrolls the calendar
-      el.addEventListener('touchstart', (e) => { if (e.target.closest('.task, .grip')) e.preventDefault(); }, { passive: false });
-      el.addEventListener('pointermove', (e) => {
-        if (!drag || e.pointerId !== drag.pointer) return;
-        const first = !drag.moved;
-        drag.last = e;
-        updateDrag();
-        if (first && drag.moved) requestAnimationFrame(edgeScroll);
-      });
-      el.addEventListener('pointerup', (e) => { if (e.pointerId === drag?.pointer) endDrag(false); });
-      el.addEventListener('pointercancel', (e) => { if (e.pointerId === drag?.pointer) endDrag(true); });
-    }
+    // A finger on a bar drags it; anywhere else it scrolls the calendar
+    $('body').addEventListener('touchstart', (e) => { if (e.target.closest('.task')) e.preventDefault(); }, { passive: false });
+    $('body').addEventListener('pointermove', (e) => {
+      if (!drag || e.pointerId !== drag.pointer) return;
+      const first = !drag.moved;
+      drag.last = e;
+      updateDrag();
+      if (first && drag.moved) requestAnimationFrame(edgeScroll);
+    });
+    $('body').addEventListener('pointerup', (e) => { if (e.pointerId === drag?.pointer) endDrag(false); });
+    $('body').addEventListener('pointercancel', (e) => { if (e.pointerId === drag?.pointer) endDrag(true); });
 
     // ---------- Keyboard ----------
     document.addEventListener('keydown', (e) => {
