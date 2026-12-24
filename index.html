@@ -53,7 +53,7 @@
     .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.5rem; }
     .bar .gap { flex: 1; }
     #proj { position: relative; display: flex; align-items: center; gap: 6px; min-width: 0; margin-right: 0.5rem; }
-    #projBtn, #csvIn, #csvOut { display: grid; place-content: center; width: 34px; height: 34px; padding: 0; }
+    #projBtn, #csvIn, #csvOut, #full:not([hidden]) { display: grid; place-content: center; width: 34px; height: 34px; padding: 0; }
     #projBtn[aria-expanded="true"] { background: #e5e7eb; }
     #menu {
       position: absolute;
@@ -223,10 +223,15 @@
       body { padding: 0.5rem; }
       footer { display: none; }
     }
+    @media (max-height: 500px) { /* a phone held sideways: the toolbar slides away until scrolled back to the top */
+      .bar { transition: margin-top 0.2s, visibility 0.2s; }
+      body.scrolled .bar { margin-top: calc(-10px - var(--bar)); visibility: hidden; } /* 10px: the gap below it */
+    }
+    @media (prefers-reduced-motion: reduce) { .bar { transition: none !important; } }
   </style>
 </head>
 <body>
-  <div class="bar">
+  <div class="bar" id="bar">
     <div id="proj">
       <button id="projBtn" aria-expanded="false" aria-controls="menu" title="Projects" aria-label="Projects"><svg width="16" height="14" aria-hidden="true"><path d="M0 2H16M0 7H16M0 12H16" stroke="currentColor" stroke-width="2"/></svg></button>
       <button id="csvIn" title="Open CSV: adds the projects in the file, or updates the ones you have" aria-label="Open CSV"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M8 11V2M4 6L8 2L12 6M1 10V15H15V10"/></svg></button>
@@ -243,6 +248,7 @@
     <span class="seg" id="zoom" role="group" aria-label="Zoom">
       <button data-z="day">Days</button><button data-z="week">Weeks</button><button data-z="month">Months</button>
     </span>
+    <button id="full" hidden><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path/></svg></button>
     <input type="file" id="file" accept=".csv,.tsv,.txt,text/csv" hidden>
   </div>
 
@@ -252,7 +258,7 @@
     <svg id="body"><g id="grid"></g><g id="marks"></g><g id="hot" class="link sel" pointer-events="none"></g></svg>
   </div>
   <div id="hint" hidden></div>
-  <footer>&copy; 2026 Oleg Dzhimiev &middot; <a href="https://github.com/okdzhimiev/planner/blob/main/LICENSE">AGPL-3.0-or-later</a> &middot; v2026.12.22</footer>
+  <footer>&copy; 2026 Oleg Dzhimiev &middot; <a href="https://github.com/okdzhimiev/planner/blob/main/LICENSE">AGPL-3.0-or-later</a> &middot; v2026.12.23</footer>
 
   <div id="pop" role="dialog" aria-label="Edit task" hidden>
     <label for="pName">Task</label><input id="pName">
@@ -1018,6 +1024,7 @@
         finishEdit();
         if (d.kind === 'create') openPop(d.task.id, true);
       }
+      syncBar();
     }
     // A finger on a bar drags it; anywhere else it scrolls the calendar
     $('body').addEventListener('touchstart', (e) => { if (e.target.closest('.task')) e.preventDefault(); }, { passive: false });
@@ -1057,6 +1064,16 @@
 
     // ---------- Toolbar ----------
     $('today').onclick = () => scrollToDay(today());
+    function syncFull() {
+      const on = !!document.fullscreenElement;
+      $('full').hidden = !document.fullscreenEnabled; // iPhones don't have it
+      $('full').title = on ? 'Exit full screen' : 'Full screen';
+      $('full').setAttribute('aria-label', $('full').title);
+      $('full').querySelector('path').setAttribute('d', on ? 'M6 1V6H1M10 1V6H15M6 15V10H1M10 15V10H15' : 'M1 6V1H6M10 1H15V6M1 10V15H6M10 15H15V10');
+    }
+    $('full').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => toast('The browser did not allow full screen'));
+    document.addEventListener('fullscreenchange', syncFull);
+    syncFull();
     $('zoom').onclick = (e) => { if (e.target.dataset.z) setZoom(e.target.dataset.z); };
     function closeMenu() {
       $('menu').hidden = true;
@@ -1317,8 +1334,17 @@
     });
 
     // ---------- Start ----------
-    $('scroller').addEventListener('scroll', () => { renderHead(); placePop(); });
-    addEventListener('resize', () => { if (!drag) { render(); placePop(); } });
+    // Marks the page as scrolled down, which hides the toolbar where the screen is short
+    function syncBar() {
+      if (drag || !$('menu').hidden) return; // nothing should move under the pointer
+      const sc = $('scroller'), h = $('bar').offsetHeight, on = document.body.classList.contains('scrolled');
+      document.body.style.setProperty('--bar', `${h}px`);
+      // Not if the calendar would then fit: it would jump back to the top, and show the toolbar again
+      if (on ? sc.scrollTop <= 0 : sc.scrollTop > 20 && sc.scrollHeight - sc.clientHeight > h + 40) document.body.classList.toggle('scrolled');
+    }
+    $('bar').addEventListener('transitionend', (e) => { if (e.target === $('bar')) placePop(); });
+    $('scroller').addEventListener('scroll', () => { renderHead(); placePop(); syncBar(); });
+    addEventListener('resize', () => { if (!drag) { render(); placePop(); syncBar(); } });
     // Edited in another tab: take its version rather than overwrite it later
     addEventListener('storage', (e) => {
       if (e.key !== KEY || !e.newValue) return;
