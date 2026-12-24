@@ -53,7 +53,7 @@
     .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.5rem; }
     .bar .gap { flex: 1; }
     #proj { position: relative; display: flex; align-items: center; gap: 6px; min-width: 0; margin-right: 0.5rem; }
-    #projBtn, #csvIn, #csvOut, #share, #full:not([hidden]) { display: grid; place-content: center; width: 34px; height: 34px; padding: 0; }
+    #projBtn, #share, #full:not([hidden]) { display: grid; place-content: center; width: 34px; height: 34px; padding: 0; }
     #projBtn[aria-expanded="true"] { background: #e5e7eb; }
     #menu {
       position: absolute;
@@ -246,16 +246,16 @@
 <body>
   <div class="bar" id="bar">
     <div id="proj">
-      <button id="projBtn" aria-expanded="false" aria-controls="menu" title="Projects" aria-label="Projects"><svg width="16" height="14" aria-hidden="true"><path d="M0 2H16M0 7H16M0 12H16" stroke="currentColor" stroke-width="2"/></svg></button>
-      <button id="csvIn" title="Open CSV: adds the projects in the file, or updates the ones you have" aria-label="Open CSV"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M8 11V2M4 6L8 2L12 6M1 10V15H15V10"/></svg></button>
-      <button id="csvOut" aria-label="Download CSV"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M8 1V10M4 6L8 10L12 6M1 10V15H15V10"/></svg></button>
+      <button id="projBtn" aria-expanded="false" aria-controls="menu" title="Menu" aria-label="Menu"><svg width="16" height="14" aria-hidden="true"><path d="M0 2H16M0 7H16M0 12H16" stroke="currentColor" stroke-width="2"/></svg></button>
       <button id="share" title="Share: copies a link with the projects in it" aria-label="Share"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5.5 7L10.5 4M5.5 9L10.5 12"/><circle cx="3.5" cy="8" r="2"/><circle cx="12.5" cy="3" r="2"/><circle cx="12.5" cy="13" r="2"/></svg></button>
       <div id="menu" hidden>
         <button id="projNew">New project…</button>
+        <button id="csvIn" title="Adds the projects in the file, or updates the ones you have">Open CSV…</button>
         <hr>
         <p id="projTip">Check to display</p>
         <div id="projList" role="group" aria-label="Projects"></div>
         <hr>
+        <button id="csvOut">Download CSV</button>
         <button id="svgOut" title="Opens the calendar as a picture in a new tab, at this zoom">View as SVG</button>
         <button id="zoomReset">Reset zoom</button>
       </div>
@@ -598,7 +598,7 @@
       }).join('');
       if ($('projList').dataset.html !== html) { $('projList').innerHTML = html; $('projList').dataset.html = html; }
       $('csvOut').disabled = $('svgOut').disabled = none;
-      $('csvOut').title = none ? 'Download CSV: no project is displayed' : `Download CSV: saves the ${many ? 'selected projects in one file' : 'project as a file'}`;
+      $('csvOut').title = none ? 'No project is displayed' : `Saves the ${many ? 'selected projects in one file' : 'project as a file'}`;
       for (const b of $('zoom').children) b.setAttribute('aria-pressed', b.dataset.z === zoom);
       document.title = title ? `${title} | Project Planner` : 'Project Planner';
     }

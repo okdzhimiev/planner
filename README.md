@@ -26,15 +26,15 @@ Drag-and-drop Gantt chart in a single HTML file.
 - **Keyboard**, with a task selected: ← → moves it, Shift+← → changes its length, Delete removes it.
 
 ## Saving
-Projects are saved in the browser's local storage, so clearing the site data deletes them. Use **Download CSV** (the down arrow next to the menu), which saves all ticked projects in one file, for backups or to move a project to another computer.
+Projects are saved in the browser's local storage, so clearing the site data deletes them. Use **Download CSV**, in the ☰ menu, which saves all ticked projects in one file, for backups or to move a project to another computer.
 
-**View as SVG**, in the ☰ menu, opens the calendar as a picture in a new tab, to look at, print or save: all of the ticked projects, at the current zoom.
+**View as SVG**, in the same menu, opens the calendar as a picture in a new tab, to look at, print or save: all of the ticked projects, at the current zoom.
 
 ## Sharing
-The **Share** button, next to Download CSV, copies a link with the projects you check. They are in the link itself, compressed, so there is nothing to upload: whoever opens it gets a copy, or is asked whether to update what they have. The part after `#` is not sent to the web server, but anyone who has the link can read the projects. For more than about 100 tasks, send a CSV instead, as some apps cut long links.
+The **Share** button, next to the menu, copies a link with the projects you check. They are in the link itself, compressed, so there is nothing to upload: whoever opens it gets a copy, or is asked whether to update what they have. The part after `#` is not sent to the web server, but anyone who has the link can read the projects. For more than about 100 tasks, send a CSV instead, as some apps cut long links.
 
 ## CSV
-**Open CSV** (the up arrow), or dropping a file on the page, loads it as a new project, or as several if it has a `Project` column. A project you already have (same name) is not added twice: if the tasks differ, you are asked whether to update it, or which ones if there are several. Only the `Task` column is required:
+**Open CSV**, in the ☰ menu, or dropping a file on the page, loads it as a new project, or as several if it has a `Project` column. A project you already have (same name) is not added twice: if the tasks differ, you are asked whether to update it, or which ones if there are several. Only the `Task` column is required:
 
 ```csv
 ID,Task,Start,End,Days,Who,Done %,Color,Depends on
