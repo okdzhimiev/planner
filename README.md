@@ -16,11 +16,13 @@ Drag-and-drop Gantt chart in a single HTML file.
 - **Connect tasks:** drag from the dot at a bar's end to another bar. Connections that would make a loop are refused.
 - **Remove a connection:** click the arrow, then its ✕ or press Delete.
 - **Edit:** click a bar to change its name, dates, person, % done, color and dependencies.
+- **On a touch screen:** tap a bar to select it, which shows its handles. Then drag it, its edges or its dots, or tap it again to edit. Anywhere else, a finger scrolls the calendar.
 - **Dependent tasks are pushed:** a task may overlap the tasks it depends on, but it can't finish before they do. When one of them slips, it moves later as needed.
 - **Weekends are skipped** in the middle of a task. A task can still start or end on a weekend, or be all on one: those days count.
 - **Several projects:** open one, or check several in the project menu to see them together on one calendar, or hide them all.
 - **New project:** start empty or with a copy of another project, moved to a new first day.
-- **Zoom** by days, weeks or months.
+- **Zoom** by days, weeks or months, or anywhere in between: Ctrl + mouse wheel, or pinch on a touch screen or touchpad.
+- **Taller or shorter rows:** Ctrl + Shift + mouse wheel, or pinch with one finger above the other.
 - **Keyboard**, with a task selected: ← → moves it, Shift+← → changes its length, Delete removes it.
 
 ## Saving

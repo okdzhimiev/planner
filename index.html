@@ -22,7 +22,7 @@
   <meta name="twitter:card" content="summary_large_image">
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    :root { --row: 48px; --prow: 30px; --head: 48px; }
+    :root { --prow: 30px; --head: 48px; }
     body {
       font-family: system-ui, -apple-system, sans-serif;
       background: #fafafa;
@@ -91,7 +91,7 @@
       color: #111;
     }
     dialog::backdrop { background: rgba(17,24,39,0.35); }
-    dialog h2 { font-size: 1.15rem; margin-bottom: 0.7rem; }
+    dialog h2 { outline: none; font-size: 1.15rem; margin-bottom: 0.7rem; }
     dialog form { display: grid; gap: 0.8rem; font-size: 0.9rem; }
     dialog [hidden] { display: none !important; }
     dialog .field { display: grid; gap: 0.2rem; }
@@ -113,11 +113,11 @@
 
     /* One scroller: the calendar's header sticks to the top, the projects' to the left */
     #scroller {
+      touch-action: pan-x pan-y; /* pinching zooms the calendar, not the page */
       flex: 1;
       min-height: 0;
       overflow: auto;
       display: grid;
-      container-type: inline-size;
       grid-template-columns: max-content;
       grid-template-rows: var(--head) max-content;
       align-content: start;
@@ -129,7 +129,7 @@
     #headWrap { position: sticky; top: 0; z-index: 4; background: #e5e7eb; }
     /* Over the calendar, row by row. The bars have the names of the tasks: here they are only for the keyboard */
     #list, #body { grid-area: 2 / 1; }
-    #list { position: sticky; left: 0; z-index: 3; width: 100cqw; align-self: start; pointer-events: none; }
+    #list { position: sticky; left: 0; z-index: 3; align-self: start; pointer-events: none; }
     svg { display: block; user-select: none; -webkit-user-select: none; }
     svg text { font-family: inherit; }
 
@@ -148,14 +148,14 @@
     #body { cursor: crosshair; }
     .none #body { cursor: default; }
     .task { cursor: grab; }
-    .task * { touch-action: none; } /* on the shapes: it is not inherited from the group */
+    .task.sel * { touch-action: none; } /* on the shapes: it is not inherited from the group */
     .task .edge { cursor: ew-resize; }
     .task .dot { cursor: crosshair; }
     .task .dot, .task .grip { opacity: 0; }
-    .task:hover :is(.dot, .grip), .task.sel :is(.dot, .grip) { opacity: 1; }
+    .task.sel :is(.dot, .grip) { opacity: 1; } /* on touch screens, after a first tap */
+    @media (hover: hover) { .task:hover :is(.dot, .grip) { opacity: 1; } }
     body.busy .task:not(.sel) :is(.dot, .grip), body.linking .task .grip { opacity: 0; }
     body.linking .task .dot { opacity: 1; }
-    @media (hover: none) { .task .dot, .task .grip { opacity: 1; } }
     .link { cursor: pointer; transform: translate(0.5px, 0.5px); } /* keeps the edges of a 3px line sharp */
     .link .line { fill: none; stroke: #9e9e9e; stroke-width: 3; }
     .link .tip { fill: #9e9e9e; }
@@ -272,7 +272,7 @@
     <div class="full"><button id="pDel">Delete task</button><button id="pClose">Close</button></div>
   </div>
   <dialog id="dlg" aria-labelledby="dTitle">
-    <h2 id="dTitle"></h2>
+    <h2 id="dTitle" tabindex="-1" autofocus></h2> <!-- or the first field gets the focus, and brings up the keyboard on a phone -->
     <form method="dialog">
       <label class="field">Name <input id="dName" autocomplete="off" spellcheck="false"></label>
       <fieldset id="dFrom">
@@ -296,8 +296,9 @@
 
   <script type="module">
     const $ = (id) => document.getElementById(id);
-    const ROW = 48, PROW = 30, HEAD = 48, BAR = 39, EDGE = 20; // PROW: a project's header; BAR: the row less its 1px line and 4px margins
-    const ZOOM = { day: 48, week: 14, month: 4 }; // px per day
+    const PROW = 30, HEAD = 48, EDGE = 20; // PROW: a project's header
+    const ZOOM = { day: 48, week: 14, month: 4 }; // px per day, for the buttons
+    const ZMIN = 2, ZMAX = 96, RMIN = 26, RMAX = 80; // and by pinching; R: the height of a row
     const MAX_DAYS = 3650;
     // Dark enough for white text, except yellow, which gets dark text
     const COLORS = {
@@ -335,7 +336,7 @@
     }
 
     // ---------- State ----------
-    const KEY = 'gantt', ZKEY = 'gantt-zoom';
+    const KEY = 'gantt', ZKEY = 'gantt-zoom', RKEY = 'gantt-row';
     const uid = () => Math.random().toString(36).slice(2, 10);
     const clone = (o) => JSON.parse(JSON.stringify(o));
     const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -380,13 +381,23 @@
     let store, saved;
     let P; // the project being edited: one of those shown, if any is
     let selTask = null, selLink = null; // a task id; { from, to }
-    let zoom = 'day';
+    let scale = ZOOM.day, zoom = 'day'; // px per day, and what to draw at that size: see setScale
     let v0 = null, v1 = null; // first and last (exclusive) day drawn
     let drag = null;
     let storageOk = true;
 
-    const px = () => ZOOM[zoom];
-    const X = (day) => (day - v0) * px();
+    let rowSize = matchMedia('(hover: none)').matches ? 48 : 39, ROW, BAR; // taller for fingers than for a mouse; ROW: in whole pixels; BAR: the row less its 1px line and 4px margins
+    function setRow(v) {
+      rowSize = clamp(v, RMIN, RMAX);
+      ROW = Math.round(rowSize);
+      BAR = ROW - 9;
+      document.documentElement.style.setProperty('--row', `${ROW}px`);
+    }
+    setRow(rowSize);
+
+    const px = () => scale;
+    const X = (day) => Math.round((day - v0) * scale); // whole pixels keep the lines sharp
+    function setScale(v) { scale = clamp(v, ZMIN, ZMAX); zoom = scale >= 28 ? 'day' : scale >= 8 ? 'week' : 'month'; }
     const byId = (id) => P.tasks.find((t) => t.id === id);
 
     function useStore(s) {
@@ -505,12 +516,12 @@
     }
 
     // ---------- Drawing ----------
-    function computeRange(reset) {
+    function computeRange(reset, view) { // view: days that must fit, [first, last]
       const now = today(), tasks = shown().flatMap((p) => p.tasks);
       const a = Math.min(now, ...tasks.map((t) => t.start));
       const b = Math.max(now, ...tasks.map((t) => endOf(t)));
-      const n0 = monday(a - Math.max(14, Math.ceil(400 / px())));
-      const n1 = Math.max(b + Math.ceil(1200 / px()), n0 + Math.ceil($('scroller').clientWidth / px()) + 7);
+      const n0 = monday(Math.floor(Math.min(a - Math.max(14, Math.ceil(400 / px())), view ? view[0] : Infinity)));
+      const n1 = Math.max(b + Math.ceil(1200 / px()), view ? Math.ceil(view[1]) : 0, n0 + Math.ceil($('scroller').clientWidth / px()) + 7);
       const old = v0;
       // Only grow while a project is open, so the calendar doesn't jump after an edit
       v0 = reset ? n0 : Math.min(v0, n0);
@@ -518,13 +529,14 @@
       return reset ? 0 : (old - v0) * px();
     }
 
-    function render(reset = false) {
-      const shift = computeRange(reset);
+    function render(reset = false, view) {
+      const shift = computeRange(reset, view);
       const w = X(v1), h = Math.max(bottomOf(rows()) + 3 * ROW, $('scroller').clientHeight - HEAD);
       $('head').setAttribute('width', w);
       $('head').setAttribute('height', HEAD);
       $('body').setAttribute('width', w);
       $('body').setAttribute('height', h);
+      $('list').style.width = `${$('scroller').clientWidth}px`; // without the scrollbar: any wider, and it is pushed out at the far right
       if (shift) $('scroller').scrollLeft += shift;
       renderGrid(w, h);
       renderHead();
@@ -554,8 +566,8 @@
       let s = '';
       for (let n = v0; n < v1; n++) {
         const x = X(n), first = parts(n).d === 1;
-        if (n === now) s += `<rect x="${x}" width="${px()}" height="${h}" fill="${zoom === 'month' ? '#fca5a5' : '#fedada'}"/>`; // stronger where it is narrow
-        else if (zoom !== 'month' && isWeekend(n)) s += `<rect x="${x}" width="${px()}" height="${h}" fill="#e9ebee"/>`;
+        if (n === now) s += `<rect x="${x}" width="${X(n + 1) - x}" height="${h}" fill="${zoom === 'month' ? '#fca5a5' : '#fedada'}"/>`; // stronger where it is narrow
+        else if (zoom !== 'month' && isWeekend(n)) s += `<rect x="${x}" width="${X(n + 1) - x}" height="${h}" fill="#e9ebee"/>`;
         if (first) s += `<path d="M${x + 0.5} 0V${h}" stroke="#a8aeb8"/>`;
         else if (zoom === 'day' || (zoom === 'week' && weekday(n) === 1)) s += `<path d="M${x + 0.5} 0V${h}" stroke="#d9dce1"/>`;
       }
@@ -746,9 +758,29 @@
       renderHead();
       placePop();
     }
-    function setZoom(z) {
-      keepDay(() => { zoom = z; });
-      try { localStorage.setItem(ZKEY, z); } catch { /* not important */ }
+    const dayAt = (x) => v0 + ($('scroller').scrollLeft + x) / scale; // x: from the left of the view
+    function zoomTo(v, x = 0, day = dayAt(x)) { // keeps that day at x
+      const sc = $('scroller');
+      setScale(v);
+      const from = day - x / scale;
+      render(true, [from, from + sc.clientWidth / scale]);
+      sc.scrollLeft = (from - v0) * scale;
+      renderHead();
+      placePop();
+      try { localStorage.setItem(ZKEY, scale); } catch { /* not important */ }
+    }
+    // The same for the height of the rows. y: from the top of the view; a spot: a row, and how far down in it
+    function spotAt(y) {
+      const R = rows(), top = $('scroller').scrollTop + y - HEAD, i = R.indexOf(rowAt(R, top) || R[top < 0 ? 0 : R.length - 1]);
+      return i < 0 ? null : { i, part: (top - R[i].y) / R[i].h };
+    }
+    function zoomRows(v, y, spot = spotAt(y)) { // keeps that spot at y
+      setRow(v);
+      render();
+      const r = spot && rows()[spot.i];
+      if (r) $('scroller').scrollTop = r.y + spot.part * r.h + HEAD - y;
+      placePop();
+      try { localStorage.setItem(RKEY, rowSize); } catch { /* not important */ }
     }
     function reveal(t) {
       const sc = $('scroller'), x = X(t.start), { y } = rowOf(t.id);
@@ -817,6 +849,11 @@
     const FIELDS = ['pName', 'pStart', 'pEnd', 'pDays', 'pWho', 'pProg'];
     $('pColors').innerHTML = Object.entries(COLORS).map(([k, c]) => `<button data-c="${k}" aria-label="${k}" title="${k}" style="background:${c};border-color:${c}"></button>`).join('');
 
+    // After a tap nothing is focused by itself, as that would bring up the on-screen keyboard
+    let touch = false;
+    document.addEventListener('pointerdown', (e) => { touch = e.pointerType !== 'mouse'; }, true);
+    document.addEventListener('keydown', () => { touch = false; }, true);
+
     function openPop(id, fresh = false) {
       selTask = id;
       selLink = null;
@@ -824,8 +861,9 @@
       renderMarks();
       $('people').innerHTML = [...new Set(store.projects.flatMap((p) => p.tasks.map((t) => t.who)).filter(Boolean))].map((w) => `<option value="${esc(w)}">`).join('');
       placePop();
-      if (fresh) $('pName').select();
+      if (fresh && !touch) $('pName').select();
     }
+    $('pName').onclick = () => { if (touch && $('pName').value === 'New task') $('pName').select(); }; // to type over it
     function closePop() {
       if ($('pop').contains(document.activeElement)) document.activeElement.blur(); // commits a half-typed field
       $('pop').hidden = true;
@@ -887,7 +925,7 @@
     }
     $('pop').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('input')) { closePop(); renderMarks(); } });
     $('pColors').onclick = (e) => { const c = e.target.dataset.c; if (c) { byId(selTask).color = c; finishEdit(); } };
-    $('pDeps').onchange = (e) => { if (e.target.value) { addLink(e.target.value, selTask); finishEdit(); placePop(); $('pDeps').querySelector('select')?.focus(); } };
+    $('pDeps').onchange = (e) => { if (e.target.value) { addLink(e.target.value, selTask); finishEdit(); placePop(); if (!touch) $('pDeps').querySelector('select')?.focus(); } };
     $('pDeps').onclick = (e) => { const d = e.target.dataset.dep; if (d) { removeLink(d, selTask); placePop(); } };
     $('pDel').onclick = () => deleteTask(selTask);
     $('pClose').onclick = () => { closePop(); renderMarks(); };
@@ -924,13 +962,34 @@
       $('body').setPointerCapture(e.pointerId);
     }
 
+    // On touch screens the first tap selects a task, which shows its handles, and the next one edits it
+    let tap = null;
+    function endTap(e) {
+      const { id, link, cx, cy } = tap;
+      tap = null;
+      if (Math.hypot(e.clientX - cx, e.clientY - cy) > 10) return;
+      closePop();
+      selLink = link ? { from: link.from, to: link.to } : null;
+      if (id || link) activateFor(id || link.to);
+      if (id) selTask = id;
+      renderMarks();
+    }
+
+    let empty = []; // whether the last two presses were on empty space
     $('body').addEventListener('pointerdown', (e) => {
+      empty = [empty[1], !e.target.closest('.task, .link, #unlink')];
       if (e.button !== 0 || drag) return;
       if (document.activeElement?.matches('input, select')) document.activeElement.blur(); // commit typing first
       if (!store.shown.length) return; // nowhere to add a task
       if (e.target.closest('#unlink')) { removeLink(selLink.from, selLink.to); return; }
-      const g = e.target.closest('.task'), link = e.target.closest('.link');
+      const g = e.target.closest('.task'), link = e.target.closest('.link'), was = selTask;
       closePop();
+      if (e.pointerType !== 'mouse' && !(g && g.dataset.id === was)) { // a finger scrolls the calendar, unless it is on the selected task
+        selTask = was; // still selected after scrolling
+        tap = { pointer: e.pointerId, id: g?.dataset.id, link: link?.dataset, cx: e.clientX, cy: e.clientY };
+        $('body').setPointerCapture(e.pointerId);
+        return;
+      }
       selLink = null;
       if (g) {
         const part = e.target.closest('[data-part]')?.dataset.part;
@@ -939,11 +998,11 @@
         startDrag(e, part === 'in' || part === 'out' ? 'link' : part || 'move', { id: selTask, part });
         return; // no redraw yet: replacing the element under a finger makes the browser scroll instead
       } else if (link) { activateFor(link.dataset.to); selLink = { from: link.dataset.from, to: link.dataset.to }; }
-      else if (e.pointerType === 'mouse') { const { p, at: i } = placeAt(at(e)[1]); activate(p); startDrag(e, 'create', { at: i }); } // on touch, dragging the calendar scrolls it
+      else { const { p, at: i } = placeAt(at(e)[1]); activate(p); startDrag(e, 'create', { at: i }); }
       renderMarks();
     });
     $('body').addEventListener('dblclick', (e) => {
-      if (e.target.closest('.task, .link, #unlink')) return;
+      if (!empty[0] || !empty[1]) return; // e.g. an arrow, then its ✕, which is gone by now
       const [x, y] = at(e), place = placeAt(y);
       closePop();
       activate(place.p);
@@ -1026,8 +1085,8 @@
       }
       syncBar();
     }
-    // A finger on a bar drags it; anywhere else it scrolls the calendar
-    $('body').addEventListener('touchstart', (e) => { if (e.target.closest('.task')) e.preventDefault(); }, { passive: false });
+    // A finger on the selected bar drags it; anywhere else it scrolls the calendar
+    $('body').addEventListener('touchstart', (e) => { if (e.target.closest('.task.sel')) e.preventDefault(); }, { passive: false });
     $('body').addEventListener('pointermove', (e) => {
       if (!drag || e.pointerId !== drag.pointer) return;
       const first = !drag.moved;
@@ -1035,8 +1094,73 @@
       updateDrag();
       if (first && drag.moved) requestAnimationFrame(edgeScroll);
     });
-    $('body').addEventListener('pointerup', (e) => { if (e.pointerId === drag?.pointer) endDrag(false); });
-    $('body').addEventListener('pointercancel', (e) => { if (e.pointerId === drag?.pointer) endDrag(true); });
+    $('body').addEventListener('pointerup', (e) => { if (e.pointerId === drag?.pointer) endDrag(false); else if (e.pointerId === tap?.pointer) endTap(e); });
+    $('body').addEventListener('pointercancel', (e) => { if (e.pointerId === drag?.pointer) endDrag(true); else if (e.pointerId === tap?.pointer) tap = null; });
+
+    // ---------- Zooming ----------
+    // Ctrl + wheel, which is also what pinching on a touchpad sends. With Shift: the height of the rows
+    let wheel = null, held = {}; // what is under the pointer, kept from one step to the next: finding it again each time would drift
+    $('scroller').addEventListener('wheel', (e) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault(); // or the browser zooms the page
+      if (drag || pinch) return;
+      const by = clamp((e.deltaY || e.deltaX) * (e.deltaMode ? 20 : 1), -20, 20) / 100; // a mouse wheel moves a lot at once, a touchpad a little; Shift can turn it sideways
+      if (!wheel) requestAnimationFrame(() => {
+        const { by, tall, x, y } = wheel, sc = $('scroller'), k = Math.exp(-by);
+        wheel = null;
+        if (drag || pinch) return;
+        const now = () => [tall, x, y, sc.scrollLeft, sc.scrollTop, scale, rowSize].join();
+        const at = held.now === now() ? held.at : tall ? spotAt(y) : dayAt(x);
+        if (tall) zoomRows(rowSize * k, y, at);
+        else zoomTo(scale * k, x, at);
+        held = { at, now: now() };
+      });
+      const r = $('scroller').getBoundingClientRect();
+      wheel = { by: (wheel?.by || 0) + by, tall: e.shiftKey, x: e.clientX - r.left, y: e.clientY - r.top };
+    }, { passive: false });
+
+    // Two fingers: what is between them stays between them. One above the other, they change the height of the rows
+    let pinch = null;
+    function fingers(e) {
+      const [a, b] = e.touches, r = $('scroller').getBoundingClientRect();
+      const w = Math.abs(a.clientX - b.clientX), h = Math.abs(a.clientY - b.clientY);
+      return { x: (a.clientX + b.clientX) / 2 - r.left, y: (a.clientY + b.clientY) / 2 - r.top, d: Math.max(20, Math.hypot(w, h)), tall: h > 1.7 * w };
+    }
+    function movePinch(e) {
+      if (!pinch || e.touches.length !== 2) return;
+      if (e.cancelable) e.preventDefault();
+      if (!pinch.now) requestAnimationFrame(() => {
+        if (!pinch) return;
+        const { now, d, x, y } = pinch, sc = $('scroller'), k = now.d / d;
+        pinch.now = null;
+        if (pinch.tall) {
+          zoomRows(pinch.rowSize * k, now.y, pinch.spot);
+          sc.scrollLeft = pinch.left + x - now.x;
+        } else {
+          zoomTo(pinch.scale * k, now.x, pinch.day);
+          sc.scrollTop = pinch.top + y - now.y;
+        }
+      });
+      pinch.now = fingers(e);
+    }
+    function endPinch(e) {
+      if (!pinch || e.touches.length === 2) return;
+      pinch = null;
+      syncBar();
+    }
+    $('scroller').addEventListener('touchstart', (e) => {
+      if (e.touches.length !== 2) { pinch = null; return; }
+      if (e.cancelable) e.preventDefault();
+      tap = null;
+      endDrag(true);
+      const f = fingers(e);
+      pinch = { ...f, scale, rowSize, day: dayAt(f.x), spot: spotAt(f.y), left: $('scroller').scrollLeft, top: $('scroller').scrollTop, now: null };
+      // On what is under the fingers: it is redrawn, and its events would no longer get to the scroller
+      for (const { target } of e.touches) {
+        target.addEventListener('touchmove', movePinch, { passive: false });
+        for (const type of ['touchend', 'touchcancel']) target.addEventListener(type, endPinch);
+      }
+    }, { passive: false });
 
     // ---------- Keyboard ----------
     document.addEventListener('keydown', (e) => {
@@ -1074,7 +1198,7 @@
     $('full').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => toast('The browser did not allow full screen'));
     document.addEventListener('fullscreenchange', syncFull);
     syncFull();
-    $('zoom').onclick = (e) => { if (e.target.dataset.z) setZoom(e.target.dataset.z); };
+    $('zoom').onclick = (e) => { if (e.target.dataset.z) zoomTo(ZOOM[e.target.dataset.z]); };
     function closeMenu() {
       $('menu').hidden = true;
       $('projBtn').setAttribute('aria-expanded', false);
@@ -1169,7 +1293,7 @@
       $('dWith').checked = several();
       syncDialog();
       $('dlg').showModal();
-      $('dName').select();
+      if (!touch) $('dName').select();
     }
     function editProject(p) { closePop(); renderMarks(); openDialog(p); }
     $('projNew').onclick = () => { closeMenu(); openDialog(null); };
@@ -1336,7 +1460,7 @@
     // ---------- Start ----------
     // Marks the page as scrolled down, which hides the toolbar where the screen is short
     function syncBar() {
-      if (drag || !$('menu').hidden) return; // nothing should move under the pointer
+      if (drag || pinch || !$('menu').hidden) return; // nothing should move under the pointer
       const sc = $('scroller'), h = $('bar').offsetHeight, on = document.body.classList.contains('scrolled');
       document.body.style.setProperty('--bar', `${h}px`);
       // Not if the calendar would then fit: it would jump back to the top, and show the toolbar again
@@ -1359,7 +1483,7 @@
       if (P.id === mine) render(); else openView();
     });
 
-    try { const z = localStorage.getItem(ZKEY); if (ZOOM[z]) zoom = z; } catch { /* keep the default */ }
+    try { const z = localStorage.getItem(ZKEY), v = ZOOM[z] || +z; if (v) setScale(v); if (+localStorage.getItem(RKEY)) setRow(+localStorage.getItem(RKEY)); } catch { /* keep the default */ }
     useStore(load());
     persist();
     openView();
