@@ -53,7 +53,7 @@
     .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.5rem; }
     .bar .gap { flex: 1; }
     #proj { position: relative; display: flex; align-items: center; gap: 6px; min-width: 0; margin-right: 0.5rem; }
-    #projBtn, #csvIn, #csvOut, #full:not([hidden]) { display: grid; place-content: center; width: 34px; height: 34px; padding: 0; }
+    #projBtn, #csvIn, #csvOut, #share, #full:not([hidden]) { display: grid; place-content: center; width: 34px; height: 34px; padding: 0; }
     #projBtn[aria-expanded="true"] { background: #e5e7eb; }
     #menu {
       position: absolute;
@@ -105,10 +105,12 @@
     dialog .two { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
     dialog .end { display: flex; flex-wrap: wrap; gap: 0.5rem; }
     dialog .end span { flex: 1; }
-    #kList { display: grid; gap: 0.4rem; }
+    .picks { display: grid; gap: 0.4rem; }
+    .picks .card:has(:disabled) { opacity: 0.6; cursor: default; }
+    #sLong { color: #92400e; }
     #kTitle { overflow-wrap: anywhere; }
-    #kList .card { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 0.5rem; align-items: center; overflow-wrap: anywhere; }
-    #kList small { grid-column: 2; }
+    .picks .card { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 0.5rem; align-items: center; overflow-wrap: anywhere; }
+    .picks small { grid-column: 2; }
     #dDel { color: #b91c1c; }
     .seg { display: inline-flex; }
     .seg button { border-radius: 0; margin-left: -1px; }
@@ -228,12 +230,13 @@
       body { padding: 0.5rem; }
       footer { display: none; }
     }
-    @media (max-width: 480px) { /* the toolbar in one row: D, W, M */
+    @media (max-width: 520px) { /* the toolbar in one row: D, W, M */
       #zoom span { display: none; }
       .bar { gap: 0.3rem; }
       .bar button { padding-inline: 0.45rem; }
       #proj { gap: 4px; margin-right: 0; }
     }
+    @media (max-width: 375px) { .bar button { padding-inline: 0.3rem; } #proj button, #full:not([hidden]) { width: 29px; } #proj { gap: 3px; } #menu button { width: 100%; } }
     @media (max-height: 500px) { /* a phone held sideways: the toolbar slides away until scrolled back to the top */
       .bar { transition: margin-top 0.2s, visibility 0.2s; }
       body.scrolled .bar { margin-top: calc(-10px - var(--bar)); visibility: hidden; } /* 10px: the gap below it */
@@ -247,6 +250,7 @@
       <button id="projBtn" aria-expanded="false" aria-controls="menu" title="Projects" aria-label="Projects"><svg width="16" height="14" aria-hidden="true"><path d="M0 2H16M0 7H16M0 12H16" stroke="currentColor" stroke-width="2"/></svg></button>
       <button id="csvIn" title="Open CSV: adds the projects in the file, or updates the ones you have" aria-label="Open CSV"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M8 11V2M4 6L8 2L12 6M1 10V15H15V10"/></svg></button>
       <button id="csvOut" aria-label="Download CSV"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M8 1V10M4 6L8 10L12 6M1 10V15H15V10"/></svg></button>
+      <button id="share" title="Share: copies a link with the projects in it" aria-label="Share"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5.5 7L10.5 4M5.5 9L10.5 12"/><circle cx="3.5" cy="8" r="2"/><circle cx="12.5" cy="3" r="2"/><circle cx="12.5" cy="13" r="2"/></svg></button>
       <div id="menu" hidden>
         <button id="projNew">New project…</button>
         <hr>
@@ -306,11 +310,23 @@
       </div>
     </form>
   </dialog>
+  <dialog id="shareDlg" aria-labelledby="sTitle">
+    <h2 id="sTitle" tabindex="-1" autofocus>Share projects</h2>
+    <form method="dialog">
+      <p>The link has a copy of the projects in it: later changes are not included, and anyone who has it can read them.</p>
+      <div id="sList" class="picks"></div>
+      <p id="sLong" hidden></p>
+      <div class="end">
+        <span></span>
+        <button>Cancel</button><button type="button" id="sCopy" class="main">Copy link</button>
+      </div>
+    </form>
+  </dialog>
   <dialog id="pick" aria-labelledby="kTitle">
     <h2 id="kTitle" tabindex="-1" autofocus></h2>
     <form method="dialog">
-      <p>The file has a different version. Updating cannot be undone.</p>
-      <div id="kList"></div>
+      <p>The <span id="kFrom"></span> has a different version. Updating cannot be undone.</p>
+      <div id="kList" class="picks"></div>
       <div class="end">
         <span></span>
         <button type="button" id="kNone">Keep</button><button id="kOk" class="main" value="update">Update</button>
@@ -1359,14 +1375,14 @@
     }
     const fileName = (name) => name.replace(/[\\/:*?"<>|]+/g, '-');
     // Several projects go into one file, with a column that tells them apart
-    function toCsv(ps) {
+    function toCsv(ps, named = ps.length > 1) {
       const q = (v) => (/[",;\t\r\n]|^\s|\s$/.test(v) ? `"${String(v).replace(/"/g, '""')}"` : v);
       const no = new Map(ps.flatMap((p) => p.tasks).map((t, i) => [t.id, i + 1])), names = csvNames();
       const lines = ps.flatMap((p) => {
         return p.tasks.map((t) => [names.get(p), no.get(t.id), t.name, iso(t.start), iso(endOf(t) - 1), total(t), t.who, t.progress, t.color, t.deps.map((d) => no.get(d)).join(' ')]);
       });
       return [['Project', 'ID', 'Task', 'Start', 'End', 'Days', 'Who', 'Done %', 'Color', 'Depends on'], ...lines]
-        .map((r) => (ps.length > 1 ? r : r.slice(1)).map(q).join(',')).join('\r\n') + '\r\n';
+        .map((r) => (named ? r : r.slice(1)).map(q).join(',')).join('\r\n') + '\r\n';
     }
     const titleOf = (ps) => (ps.length > 1 ? `projects ${iso(today())}` : csvNames().get(ps[0]));
     function saveFile(ps, text, type, ext) {
@@ -1493,12 +1509,14 @@
       const names = [...csvNames()], find = (n) => names.find(([, own]) => (fromFile ? fileName(own) : own).toLowerCase() === n.toLowerCase())?.[0];
       return find(name) || (fromFile && find(name.replace(/ ?\(\d+\)$/, ''))); // browsers add " (1)" to a second download
     }
+    const countOf = (p) => `${p.tasks.length} task${p.tasks.length === 1 ? '' : 's'}`;
     // Asks which projects to update from the file. Only one: just whether to.
-    function pickProjects(os) {
-      const n = (p) => `${p.tasks.length} task${p.tasks.length === 1 ? '' : 's'}`, boxes = () => [...$('kList').querySelectorAll('input')], one = os.length === 1;
+    function pickProjects(os, from) {
+      const n = countOf, boxes = () => [...$('kList').querySelectorAll('input')], one = os.length === 1;
       $('kTitle').textContent = one ? `Update “${os[0].old.name || 'Untitled'}”?` : 'Update projects?';
+      $('kFrom').textContent = from;
       $('kList').hidden = one;
-      $('kList').innerHTML = os.map((o) => `<label class="card"><input type="checkbox" checked> <span>${esc(o.old.name || 'Untitled')}</span><small>${n(o.old)} here, ${n(o.p)} in the file</small></label>`).join('');
+      $('kList').innerHTML = os.map((o) => `<label class="card"><input type="checkbox" checked> <span>${esc(o.old.name || 'Untitled')}</span><small>${n(o.old)} here, ${n(o.p)} in the ${from}</small></label>`).join('');
       $('kList').onchange = () => { $('kOk').disabled = !boxes().some((b) => b.checked); };
       $('kList').onchange();
       $('kNone').onclick = () => $('pick').close();
@@ -1506,17 +1524,18 @@
       $('pick').showModal();
       return new Promise((done) => { $('pick').onclose = () => done($('pick').returnValue ? os.filter((_, i) => boxes()[i].checked) : []); });
     }
-    async function openCsv(file) {
-      if (!file || $('pick').open) return;
+    function openCsv(file) { if (file) return openText(() => file.text(), file.name, file.name.replace(/\.[^.]*$/, '')); }
+    async function openText(read, from, base) { // base: the name of a project that has none in the text
+      if ($('pick').open) return;
       try {
-        const base = file.name.replace(/\.[^.]*$/, ''), all = fromCsv(await file.text(), base);
+        const all = fromCsv(await read(), base);
         for (const o of all) {
           o.old = sameProject(o.p.name, o.p.name === base);
           o.kind = !o.old ? 'new' : toCsv([o.old]) === toCsv([o.p]) ? 'same' : 'changed';
         }
         const of = (kind) => all.filter((o) => o.kind === kind), list = (os) => os.map((o) => `“${o.old?.name || o.p.name}”`).join(', ');
         const changed = of('changed');
-        const updated = changed.length ? await pickProjects(changed) : [];
+        const updated = changed.length ? await pickProjects(changed, base ? 'file' : 'link') : [];
         for (const o of all) if (o.old) o.old = store.projects.find((p) => p.id === o.old.id) || o.old; // another tab may have changed them meanwhile
         for (const o of updated) o.old.tasks = o.p.tasks;
         addProjects(all.map((o) => o.old || o.p));
@@ -1525,9 +1544,64 @@
         const notes = all.filter((o) => o.kind === 'new' || updated.includes(o)).flatMap((o) => o.notes.map((n) => (all.length > 1 ? `${o.p.name}: ${n}` : n)));
         toast([...said, ...notes].join('. '));
       } catch (err) {
-        toast(`Could not open ${file.name}. ${err.message}`);
+        toast(`Could not open ${from}. ${err.message}`);
       }
     }
+
+    // ---------- Links ----------
+    // The projects are in the link itself, after the #, which browsers don't send to the server: their CSV, compressed
+    const LINK = '#p=';
+    const through = (data, stream) => new Response(new Blob([data]).stream().pipeThrough(stream));
+    let link = null; // made ahead: some browsers only let a page copy right after the click
+    async function makeLink(ps) {
+      const bytes = new Uint8Array(await through(toCsv(ps, true), new CompressionStream('deflate-raw')).arrayBuffer());
+      const code = btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join('')).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      const page = location.protocol === 'file:' ? document.querySelector('[property="og:url"]').content : location.href.split('#')[0]; // a file of yours is of no use to others
+      return page + LINK + code;
+    }
+    let sharing = []; // the projects in the dialog
+    const picked = () => sharing.filter((_, i) => $('sList').children[i].querySelector('input').checked);
+    async function syncShare() {
+      const ps = picked(), old = !window.CompressionStream;
+      link = null;
+      $('sCopy').disabled = true;
+      const made = ps.length && !old ? await makeLink(ps) : null;
+      if (ps.length !== picked().length || ps.some((p, i) => p !== picked()[i])) return; // checked something else meanwhile
+      link = made;
+      $('sCopy').disabled = !link;
+      $('sLong').hidden = !old && !(link?.length > 2000);
+      $('sLong').textContent = old ? 'This browser cannot make links. Use Download CSV instead.' : `At ${link?.length} characters, some apps may cut this link off. Sending a CSV is safer.`;
+    }
+    $('share').onclick = () => {
+      closeMenu();
+      closePop();
+      renderMarks();
+      const names = csvNames();
+      sharing = [...store.projects];
+      $('sList').innerHTML = sharing.map((p) => `<label class="card"><input type="checkbox"${!p.tasks.length ? ' disabled' : store.shown.includes(p.id) ? ' checked' : ''}> <span>${esc(names.get(p))}</span><small>${p.tasks.length ? countOf(p) : 'No tasks yet'}</small></label>`).join('');
+      syncShare();
+      $('shareDlg').showModal();
+    };
+    $('sList').onchange = syncShare;
+    $('sCopy').onclick = async () => {
+      const url = link, ps = picked(), names = csvNames();
+      $('shareDlg').close();
+      try { await navigator.clipboard.writeText(url); } catch { prompt('Copy this link:', url); return; }
+      toast(`Link copied, with ${ps.map((p) => `“${names.get(p) || p.name}”`).join(', ')}`);
+    };
+    async function openLink() {
+      const { hash } = location;
+      if (!hash.startsWith(LINK)) return;
+      await openText(async () => {
+        try {
+          const bytes = Uint8Array.from(atob(hash.slice(LINK.length).replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+          return await through(bytes, new DecompressionStream('deflate-raw')).text();
+        } catch { throw new Error('It is incomplete, or this browser is too old for it.'); }
+      }, 'the link');
+      // Or a reload would open it again
+      if (location.hash === hash) history.replaceState(null, '', location.href.split('#')[0]);
+    }
+    addEventListener('hashchange', openLink); // pasted where the planner is already open
     $('svgOut').onclick = () => {
       closeMenu();
       const svg = toSvg(), type = 'image/svg+xml';
@@ -1575,6 +1649,7 @@
     useStore(load());
     persist();
     openView();
+    openLink();
   </script>
 </body>
 </html>
