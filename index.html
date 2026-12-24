@@ -106,7 +106,6 @@
     dialog .end { display: flex; flex-wrap: wrap; gap: 0.5rem; }
     dialog .end span { flex: 1; }
     .picks { display: grid; gap: 0.4rem; }
-    .picks .card:has(:disabled) { opacity: 0.6; cursor: default; }
     #sLong { color: #92400e; }
     #kTitle { overflow-wrap: anywhere; }
     .picks .card { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 0.5rem; align-items: center; overflow-wrap: anywhere; }
@@ -1577,8 +1576,9 @@
       closePop();
       renderMarks();
       const names = csvNames();
-      sharing = [...store.projects];
-      $('sList').innerHTML = sharing.map((p) => `<label class="card"><input type="checkbox"${!p.tasks.length ? ' disabled' : store.shown.includes(p.id) ? ' checked' : ''}> <span>${esc(names.get(p))}</span><small>${p.tasks.length ? countOf(p) : 'No tasks yet'}</small></label>`).join('');
+      sharing = store.projects.filter((p) => p.tasks.length);
+      if (!sharing.length) { toast('There are no tasks to share yet'); return; }
+      $('sList').innerHTML = sharing.map((p) => `<label class="card"><input type="checkbox"${store.shown.includes(p.id) ? ' checked' : ''}> <span>${esc(names.get(p))}</span><small>${countOf(p)}</small></label>`).join('');
       syncShare();
       $('shareDlg').showModal();
     };
