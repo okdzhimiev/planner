@@ -91,7 +91,8 @@
       color: #111;
     }
     dialog::backdrop { background: rgba(17,24,39,0.35); }
-    dialog h2 { outline: none; font-size: 1.15rem; margin-bottom: 0.7rem; }
+    dialog h2:focus-visible { outline: none; } /* focused only so that no field is */
+    dialog h2 { font-size: 1.15rem; margin-bottom: 0.7rem; }
     dialog form { display: grid; gap: 0.8rem; font-size: 0.9rem; }
     dialog [hidden] { display: none !important; }
     dialog .field { display: grid; gap: 0.2rem; }
@@ -104,6 +105,10 @@
     dialog .two { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
     dialog .end { display: flex; flex-wrap: wrap; gap: 0.5rem; }
     dialog .end span { flex: 1; }
+    #kList { display: grid; gap: 0.4rem; }
+    #kTitle { overflow-wrap: anywhere; }
+    #kList .card { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 0.5rem; align-items: center; overflow-wrap: anywhere; }
+    #kList small { grid-column: 2; }
     #dDel { color: #b91c1c; }
     .seg { display: inline-flex; }
     .seg button { border-radius: 0; margin-left: -1px; }
@@ -298,6 +303,17 @@
         <button type="button" id="dDel" title="Delete this project">Delete</button><button type="button" id="dCsv">Download CSV</button>
         <span></span>
         <button type="button" id="dCancel">Cancel</button><button id="dOk" class="main"></button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="pick" aria-labelledby="kTitle">
+    <h2 id="kTitle" tabindex="-1" autofocus></h2>
+    <form method="dialog">
+      <p>The file has a different version. Updating cannot be undone.</p>
+      <div id="kList"></div>
+      <div class="end">
+        <span></span>
+        <button type="button" id="kNone">Keep</button><button id="kOk" class="main" value="update">Update</button>
       </div>
     </form>
   </dialog>
@@ -1177,13 +1193,13 @@
     // ---------- Keyboard ----------
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
-        if ($('dlg').open) return; // closes by itself
+        if (document.querySelector('dialog[open]')) return; // closes by itself
         if (!$('menu').hidden) { closeMenu(); $('projBtn').focus(); return; }
         if (drag) endDrag(true);
         else { closePop(); selLink = null; renderMarks(); }
         return;
       }
-      if (drag || $('dlg').open || e.target.matches('input:not([type="checkbox"]), select')) return; // typing
+      if (drag || document.querySelector('dialog[open]') || e.target.matches('input:not([type="checkbox"]), select')) return; // typing
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === 'Delete' || e.key === 'Backspace') {
         if (selLink) removeLink(selLink.from, selLink.to);
@@ -1477,8 +1493,21 @@
       const names = [...csvNames()], find = (n) => names.find(([, own]) => (fromFile ? fileName(own) : own).toLowerCase() === n.toLowerCase())?.[0];
       return find(name) || (fromFile && find(name.replace(/ ?\(\d+\)$/, ''))); // browsers add " (1)" to a second download
     }
+    // Asks which projects to update from the file. Only one: just whether to.
+    function pickProjects(os) {
+      const n = (p) => `${p.tasks.length} task${p.tasks.length === 1 ? '' : 's'}`, boxes = () => [...$('kList').querySelectorAll('input')], one = os.length === 1;
+      $('kTitle').textContent = one ? `Update “${os[0].old.name || 'Untitled'}”?` : 'Update projects?';
+      $('kList').hidden = one;
+      $('kList').innerHTML = os.map((o) => `<label class="card"><input type="checkbox" checked> <span>${esc(o.old.name || 'Untitled')}</span><small>${n(o.old)} here, ${n(o.p)} in the file</small></label>`).join('');
+      $('kList').onchange = () => { $('kOk').disabled = !boxes().some((b) => b.checked); };
+      $('kList').onchange();
+      $('kNone').onclick = () => $('pick').close();
+      $('pick').returnValue = ''; // stays so with Esc
+      $('pick').showModal();
+      return new Promise((done) => { $('pick').onclose = () => done($('pick').returnValue ? os.filter((_, i) => boxes()[i].checked) : []); });
+    }
     async function openCsv(file) {
-      if (!file) return;
+      if (!file || $('pick').open) return;
       try {
         const base = file.name.replace(/\.[^.]*$/, ''), all = fromCsv(await file.text(), base);
         for (const o of all) {
@@ -1486,18 +1515,20 @@
           o.kind = !o.old ? 'new' : toCsv([o.old]) === toCsv([o.p]) ? 'same' : 'changed';
         }
         const of = (kind) => all.filter((o) => o.kind === kind), list = (os) => os.map((o) => `“${o.old?.name || o.p.name}”`).join(', ');
-        const changed = of('changed'), one = changed.length === 1;
-        const replace = changed.length > 0 && confirm(`${list(changed)} ${one ? 'is' : 'are'} already here, with different tasks.\n\nReplace ${one ? 'it' : 'them'} with the file’s version${one ? '' : 's'}? This cannot be undone.`);
-        if (replace) for (const o of changed) o.old.tasks = o.p.tasks;
+        const changed = of('changed');
+        const updated = changed.length ? await pickProjects(changed) : [];
+        for (const o of all) if (o.old) o.old = store.projects.find((p) => p.id === o.old.id) || o.old; // another tab may have changed them meanwhile
+        for (const o of updated) o.old.tasks = o.p.tasks;
         addProjects(all.map((o) => o.old || o.p));
-        const said = [['Added', of('new')], [replace ? 'Replaced' : 'Kept as it was:', changed], ['Already here, unchanged:', of('same')]].filter(([, os]) => os.length).map(([what, os]) => `${what} ${list(os)}`);
-        const notes = all.filter((o) => o.kind === 'new' || (replace && o.kind === 'changed')).flatMap((o) => o.notes.map((n) => (all.length > 1 ? `${o.p.name}: ${n}` : n)));
+        const kept = changed.filter((o) => !updated.includes(o));
+        const said = [['Added', of('new')], ['Updated', updated], ['Not updated:', kept], ['Already here, unchanged:', of('same')]].filter(([, os]) => os.length).map(([what, os]) => `${what} ${list(os)}`);
+        const notes = all.filter((o) => o.kind === 'new' || updated.includes(o)).flatMap((o) => o.notes.map((n) => (all.length > 1 ? `${o.p.name}: ${n}` : n)));
         toast([...said, ...notes].join('. '));
       } catch (err) {
         toast(`Could not open ${file.name}. ${err.message}`);
       }
     }
-    $('svgOut').onclick = () => { 
+    $('svgOut').onclick = () => {
       closeMenu();
       const svg = toSvg(), type = 'image/svg+xml';
       // The address is kept, as saving the picture from the tab may need it. No tab, e.g. it was blocked: save the file.

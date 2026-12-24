@@ -31,7 +31,7 @@ Projects are saved in the browser's local storage, so clearing the site data del
 **View as SVG**, in the ☰ menu, opens the calendar as a picture in a new tab, to look at, print or save: all of the ticked projects, at the current zoom.
 
 ## CSV
-**Open CSV** (the up arrow), or dropping a file on the page, loads it as a new project, or as several if it has a `Project` column. A project you already have (same name) is not added twice: if the tasks differ, you are asked whether to replace them. Only the `Task` column is required:
+**Open CSV** (the up arrow), or dropping a file on the page, loads it as a new project, or as several if it has a `Project` column. A project you already have (same name) is not added twice: if the tasks differ, you are asked whether to update it, or which ones if there are several. Only the `Task` column is required:
 
 ```csv
 ID,Task,Start,End,Days,Who,Done %,Color,Depends on
