@@ -241,6 +241,8 @@
         <hr>
         <p id="projTip">Check to display</p>
         <div id="projList" role="group" aria-label="Projects"></div>
+        <hr>
+        <button id="zoomReset">Reset zoom</button>
       </div>
     </div>
     <span class="gap"></span>
@@ -258,7 +260,7 @@
     <svg id="body"><g id="grid"></g><g id="marks"></g><g id="hot" class="link sel" pointer-events="none"></g></svg>
   </div>
   <div id="hint" hidden></div>
-  <footer>&copy; 2026 Oleg Dzhimiev &middot; <a href="https://github.com/okdzhimiev/planner/blob/main/LICENSE">AGPL-3.0-or-later</a> &middot; v2026.12.23</footer>
+  <footer>&copy; 2026 Oleg Dzhimiev &middot; <a href="https://github.com/okdzhimiev/planner/blob/main/LICENSE">AGPL-3.0-or-later</a> &middot; v2026.12.24</footer>
 
   <div id="pop" role="dialog" aria-label="Edit task" hidden>
     <label for="pName">Task</label><input id="pName">
@@ -297,7 +299,9 @@
   <script type="module">
     const $ = (id) => document.getElementById(id);
     const PROW = 30, HEAD = 48, EDGE = 20; // PROW: a project's header
-    const ZOOM = { day: 48, week: 14, month: 4 }; // px per day, for the buttons
+    const PHONE = matchMedia('(hover: none)').matches;
+    const CELL = PHONE ? 32 : 39; // at first a day is as wide as a row is high
+    const ZOOM = { day: CELL, week: 14, month: 4 }; // px per day, for the buttons
     const ZMIN = 2, ZMAX = 96, RMIN = 26, RMAX = 80; // and by pinching; R: the height of a row
     const MAX_DAYS = 3650;
     // Dark enough for white text, except yellow, which gets dark text
@@ -386,7 +390,7 @@
     let drag = null;
     let storageOk = true;
 
-    let rowSize = matchMedia('(hover: none)').matches ? 48 : 39, ROW, BAR; // taller for fingers than for a mouse; ROW: in whole pixels; BAR: the row less its 1px line and 4px margins
+    let rowSize = CELL, ROW, BAR; // ROW: in whole pixels; BAR: the row less its 1px line and 4px margins
     function setRow(v) {
       rowSize = clamp(v, RMIN, RMAX);
       ROW = Math.round(rowSize);
@@ -631,7 +635,7 @@
         if (p && (t || p).id === (row.dataset.id || row.dataset.project)) row.querySelector('.name').textContent = (t || p).name || 'Untitled';
       }
       $('hint').hidden = R.some((r) => r.t);
-      $('hint').textContent = !store.shown.length ? 'No projects displayed. Check one in the ☰ menu.' : matchMedia('(hover: none)').matches ? 'Tap + to add a task' : 'Drag on the calendar to add a task';
+      $('hint').textContent = !store.shown.length ? 'No projects displayed. Check one in the ☰ menu.' : PHONE ? 'Tap + to add a task' : 'Drag on the calendar to add a task';
     }
 
     const measure = document.createElement('canvas').getContext('2d');
@@ -1296,6 +1300,13 @@
       if (!touch) $('dName').select();
     }
     function editProject(p) { closePop(); renderMarks(); openDialog(p); }
+    $('zoomReset').onclick = () => {
+      closeMenu();
+      setScale(ZOOM.day);
+      setRow(CELL);
+      openView(); // zoomed in at the same place, there may be no tasks in sight
+      try { for (const k of [ZKEY, RKEY]) localStorage.removeItem(k); } catch { /* not important */ }
+    };
     $('projNew').onclick = () => { closeMenu(); openDialog(null); };
     $('dFrom').onchange = $('dSrc').onchange = syncDialog;
     $('dlg').querySelector('form').onsubmit = () => { // the dialog closes by itself
