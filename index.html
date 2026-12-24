@@ -72,7 +72,7 @@
     #menu[hidden] { display: none; }
     #menu hr { border: none; border-top: 1px solid #e5e7eb; margin: 0.4rem 0; }
     #menu button { display: block; width: 100%; padding: 0.3rem 0.5rem; border: none; border-radius: 4px; background: none; font-size: 0.9rem; text-align: left; cursor: pointer; }
-    #menu button:hover { background: #f3f4f6; }
+    #menu button:hover:enabled { background: #f3f4f6; }
     #menu p { padding: 0.1rem 0.5rem 0.3rem; font-size: 0.8rem; color: #4b5563; }
     #projList > div { display: flex; align-items: center; border-radius: 4px; }
     #projList > div.on { background: #dbeafe; }
@@ -248,6 +248,7 @@
         <p id="projTip">Check to display</p>
         <div id="projList" role="group" aria-label="Projects"></div>
         <hr>
+        <button id="svgOut" title="Opens the calendar as a picture in a new tab, at this zoom">View as SVG</button>
         <button id="zoomReset">Reset zoom</button>
       </div>
     </div>
@@ -565,7 +566,7 @@
           <button class="open" title="${many ? 'Show only this project' : ''}">${name}</button><button class="edit" title="Rename, download as CSV or delete" aria-label="Edit ${name}">⋯</button></div>`;
       }).join('');
       if ($('projList').dataset.html !== html) { $('projList').innerHTML = html; $('projList').dataset.html = html; }
-      $('csvOut').disabled = none;
+      $('csvOut').disabled = $('svgOut').disabled = none;
       $('csvOut').title = none ? 'Download CSV: no project is displayed' : `Download CSV: saves the ${many ? 'selected projects in one file' : 'project as a file'}`;
       for (const b of $('zoom').children) b.setAttribute('aria-pressed', b.dataset.z === zoom);
       document.title = title ? `${title} | Project Planner` : 'Project Planner';
@@ -585,8 +586,9 @@
     }
 
     // Months (or years) on top, days / weeks / months below. The top label stays in view while scrolling.
-    function renderHead() {
-      const sc = $('scroller'), left = sc.scrollLeft, right = left + sc.clientWidth, yearly = zoom === 'month';
+    function renderHead() { const sc = $('scroller'); $('head').innerHTML = headSvg(sc.scrollLeft, sc.scrollLeft + sc.clientWidth); }
+    function headSvg(left, right) {
+      const yearly = zoom === 'month';
       const a = Math.max(v0, v0 + Math.floor(left / px()) - 31), b = Math.min(v1, v0 + Math.ceil(right / px()) + 31);
       const now = today();
       let s = `<rect width="${X(v1)}" height="${HEAD}" fill="#e5e7eb"/>`;
@@ -616,7 +618,7 @@
         }
       }
       if (zoom !== 'day') s += `<path d="M${X(now) + px() / 2 - 5} ${HEAD - 6}h10l-5 6z" fill="#dc2626"/>`;
-      $('head').innerHTML = s;
+      return s;
     }
 
     // Rebuilt only when the rows change: replacing a row while it is being pressed would lose the click
@@ -1350,12 +1352,44 @@
       return [['Project', 'ID', 'Task', 'Start', 'End', 'Days', 'Who', 'Done %', 'Color', 'Depends on'], ...lines]
         .map((r) => (ps.length > 1 ? r : r.slice(1)).map(q).join(',')).join('\r\n') + '\r\n';
     }
-    function saveCsv(ps) {
+    const titleOf = (ps) => (ps.length > 1 ? `projects ${iso(today())}` : csvNames().get(ps[0]));
+    function saveFile(ps, text, type, ext) {
       const a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob(['﻿' + toCsv(ps)], { type: 'text/csv' })); // the BOM tells Excel it's UTF-8
-      a.download = `${ps.length > 1 ? `projects ${iso(today())}` : fileName(csvNames().get(ps[0]))}.csv`;
+      a.href = URL.createObjectURL(new Blob([text], { type }));
+      a.download = `${fileName(titleOf(ps))}.${ext}`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    }
+    function saveCsv(ps) { saveFile(ps, '﻿' + toCsv(ps), 'text/csv', 'csv'); } // the BOM tells Excel it's UTF-8
+
+    // The projects shown, at this zoom, from the first task to the last. Drawn in the page for a moment, then put back.
+    function toSvg() {
+      const R = rows(), tasks = R.flatMap((r) => r.t || []), now = today(), was = [v0, v1], pad = Math.ceil(40 / scale);
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), h = HEAD + bottomOf(R);
+      v0 = monday((tasks.length ? Math.min(...tasks.map((t) => t.start)) : now) - pad);
+      v1 = (tasks.length ? Math.max(...tasks.map(endOf)) : now + 1) + pad;
+      renderMarks();
+      // The names next to the bars and those of the projects have to fit too
+      const names = [...$('marks').querySelectorAll('.task > text')].map((t) => +t.getAttribute('x') + textW(t.textContent, '13px'));
+      v1 = Math.max(v1, v0 + Math.ceil((Math.max(300, ...names, ...R.map(({ p, t }) => (t ? 0 : textW(p.name, 'bold 14px')))) + 20) / scale));
+      const w = X(v1);
+      renderMarks();
+      renderGrid(w, h);
+      svg.innerHTML = `<rect width="${w}" height="${h}" fill="white"/><g transform="translate(0 ${HEAD})">${$('grid').innerHTML}${$('marks').innerHTML}
+        ${R.map(({ p, t, y }) => (t ? '' : `<text x="10" y="${y + PROW / 2 + 5}" font-size="14" font-weight="bold" fill="#111827">${esc(p.name || 'Untitled')}</text>`)).join('')}</g>${headSvg(0, w)}
+        <path d="M0 ${HEAD - 0.5}H${w}" stroke="#8b929c"/>`;
+      [v0, v1] = was;
+      render();
+      // Without what is only for editing, and with the styles of the page
+      for (const el of svg.querySelectorAll('title, .dot, .grip, .edge, .hit, [fill="transparent"]')) el.remove();
+      const set = (sel, attrs) => { for (const el of svg.querySelectorAll(sel)) for (const k in attrs) el.setAttribute(k, attrs[k]); };
+      set('.link', { transform: 'translate(0.5 0.5)' });
+      set('.link .line', { fill: 'none', stroke: '#9e9e9e', 'stroke-width': 3 });
+      set('.link .tip', { fill: '#9e9e9e' });
+      for (const el of svg.querySelectorAll('*')) for (const k of ['class', 'data-id', 'data-from', 'data-to', 'pointer-events']) el.removeAttribute(k);
+      for (const [k, v] of Object.entries({ width: w, height: h, viewBox: `0 0 ${w} ${h}`, 'font-family': 'system-ui, sans-serif' })) svg.setAttribute(k, v);
+      svg.insertAdjacentHTML('afterbegin', `<title>${esc(titleOf(shown()))}</title>`); // the name of the tab
+      return new XMLSerializer().serializeToString(svg).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, ''); // not allowed in XML
     }
 
     function parseCsv(text) {
@@ -1463,6 +1497,12 @@
         toast(`Could not open ${file.name}. ${err.message}`);
       }
     }
+    $('svgOut').onclick = () => { 
+      closeMenu();
+      const svg = toSvg(), type = 'image/svg+xml';
+      // The address is kept, as saving the picture from the tab may need it. No tab, e.g. it was blocked: save the file.
+      if (!open(URL.createObjectURL(new Blob([svg], { type })), '_blank')) saveFile(shown(), svg, type, 'svg');
+    };
     $('csvOut').onclick = () => { closeMenu(); saveCsv(shown()); };
     $('csvIn').onclick = () => { closeMenu(); $('file').click(); };
     $('file').onchange = () => { openCsv($('file').files[0]); $('file').value = ''; };

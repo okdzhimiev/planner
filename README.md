@@ -28,6 +28,8 @@ Drag-and-drop Gantt chart in a single HTML file.
 ## Saving
 Projects are saved in the browser's local storage, so clearing the site data deletes them. Use **Download CSV** (the down arrow next to the menu), which saves all ticked projects in one file, for backups or to move a project to another computer.
 
+**View as SVG**, in the ☰ menu, opens the calendar as a picture in a new tab, to look at, print or save: all of the ticked projects, at the current zoom.
+
 ## CSV
 **Open CSV** (the up arrow), or dropping a file on the page, loads it as a new project, or as several if it has a `Project` column. A project you already have (same name) is not added twice: if the tasks differ, you are asked whether to replace them. Only the `Task` column is required:
 
