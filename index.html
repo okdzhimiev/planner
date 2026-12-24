@@ -223,6 +223,12 @@
       body { padding: 0.5rem; }
       footer { display: none; }
     }
+    @media (max-width: 480px) { /* the toolbar in one row: D, W, M */
+      #zoom span { display: none; }
+      .bar { gap: 0.3rem; }
+      .bar button { padding-inline: 0.45rem; }
+      #proj { gap: 4px; margin-right: 0; }
+    }
     @media (max-height: 500px) { /* a phone held sideways: the toolbar slides away until scrolled back to the top */
       .bar { transition: margin-top 0.2s, visibility 0.2s; }
       body.scrolled .bar { margin-top: calc(-10px - var(--bar)); visibility: hidden; } /* 10px: the gap below it */
@@ -248,7 +254,7 @@
     <span class="gap"></span>
     <button id="today">Today</button>
     <span class="seg" id="zoom" role="group" aria-label="Zoom">
-      <button data-z="day">Days</button><button data-z="week">Weeks</button><button data-z="month">Months</button>
+      <button data-z="day" aria-label="Days">D<span>ays</span></button><button data-z="week" aria-label="Weeks">W<span>eeks</span></button><button data-z="month" aria-label="Months">M<span>onths</span></button>
     </span>
     <button id="full" hidden><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path/></svg></button>
     <input type="file" id="file" accept=".csv,.tsv,.txt,text/csv" hidden>
@@ -1202,7 +1208,7 @@
     $('full').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => toast('The browser did not allow full screen'));
     document.addEventListener('fullscreenchange', syncFull);
     syncFull();
-    $('zoom').onclick = (e) => { if (e.target.dataset.z) zoomTo(ZOOM[e.target.dataset.z]); };
+    $('zoom').onclick = (e) => { const b = e.target.closest('button'); if (b) zoomTo(ZOOM[b.dataset.z]); };
     function closeMenu() {
       $('menu').hidden = true;
       $('projBtn').setAttribute('aria-expanded', false);
