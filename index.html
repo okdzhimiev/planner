@@ -1537,6 +1537,8 @@
         const updated = changed.length ? await pickProjects(changed, base ? 'file' : 'link') : [];
         for (const o of all) if (o.old) o.old = store.projects.find((p) => p.id === o.old.id) || o.old; // another tab may have changed them meanwhile
         for (const o of updated) o.old.tasks = o.p.tasks;
+        // An empty one, made when the last project was deleted, has done its job
+        store.projects = store.projects.filter((p) => p.tasks.length || p.name !== 'New project' || all.some((o) => o.old === p));
         addProjects(all.map((o) => o.old || o.p));
         const kept = changed.filter((o) => !updated.includes(o));
         const said = [['Added', of('new')], ['Updated', updated], ['Not updated:', kept], ['Already here, unchanged:', of('same')]].filter(([, os]) => os.length).map(([what, os]) => `${what} ${list(os)}`);
