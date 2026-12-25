@@ -1579,18 +1579,20 @@
     // The projects shown, at this zoom, from the first task to the last. Drawn in the page for a moment, then put back.
     function toSvg() {
       const R = rows(), tasks = R.flatMap((r) => r.t || []), now = today(), was = [v0, v1], pad = Math.ceil(40 / scale);
-      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), h = HEAD + bottomOf(R);
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      // A single project goes without the row with its name: moved up, under the dates. An empty one keeps it, or there would be nothing to see.
+      const up = shown().length === 1 && R.length > 1 ? PROW : 0, h = HEAD - up + bottomOf(R), heads = up ? [] : R.filter((r) => r.head);
       v0 = monday((tasks.length ? Math.min(...tasks.map((t) => t.start)) : now) - pad);
       v1 = (tasks.length ? Math.max(...tasks.map(endOf)) : now + 1) + pad;
       renderMarks();
       // The names next to the bars and those of the projects have to fit too
       const names = [...$('marks').querySelectorAll('.task > text')].map((t) => +t.getAttribute('x') + textW(t.textContent, '13px'));
-      v1 = Math.max(v1, v0 + Math.ceil((Math.max(300, ...names, ...R.map(({ p, head }) => (!head ? 0 : textW(p.name, 'bold 14px')))) + 20) / scale));
+      v1 = Math.max(v1, v0 + Math.ceil((Math.max(300, ...names, ...heads.map(({ p }) => textW(p.name, 'bold 14px'))) + 20) / scale));
       const w = X(v1);
       renderMarks();
       renderGrid(w, h);
-      svg.innerHTML = `<rect width="${w}" height="${h}" fill="white"/><g transform="translate(0 ${HEAD})">${$('grid').innerHTML}${$('marks').innerHTML}
-        ${R.map(({ p, head, y }) => (!head ? '' : `<text x="10" y="${y + PROW / 2 + 5}" font-size="14" font-weight="bold" fill="#111827">${esc(p.name || 'Untitled')}</text>`)).join('')}</g>${headSvg(0, w)}
+      svg.innerHTML = `<rect width="${w}" height="${h}" fill="white"/><g transform="translate(0 ${HEAD - up})">${$('grid').innerHTML}${$('marks').innerHTML}
+        ${heads.map(({ p, y }) => `<text x="10" y="${y + PROW / 2 + 5}" font-size="14" font-weight="bold" fill="#111827">${esc(p.name || 'Untitled')}</text>`).join('')}</g>${headSvg(0, w)}
         <path d="M0 ${HEAD - 0.5}H${w}" stroke="#8b929c"/>`;
       [v0, v1] = was;
       render();
