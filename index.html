@@ -183,6 +183,7 @@
       max-height: calc(100vh - 16px);
       max-height: calc(100dvh - 16px); /* without what the address bar covers */
       overflow: auto;
+      scroll-padding-bottom: 3.5rem; /* the buttons */
       background: white;
       border: 1px solid #d1d5db;
       border-radius: 6px;
@@ -712,8 +713,23 @@
       return [[x1, y1], [x1 + s, y1], [x1 + s, ym], [xl, ym], [xl, y2], [x2, y2]];
     }
 
+    let touch = false; // whether the last press was a finger's
     // The circles sit half on the bar; on a very short bar they move out, to leave some of it to grab
     const dotOut = (w) => clamp(12 - w / 2, 0, 9);
+
+    // For a finger, the selected task gets bigger handles next to its bar: ◂|▸ to resize, further out ○ to connect
+    const TOUCH_EDGE = 28, TOUCH_DOT = 44; // how far out the first ends, and where the second is
+    const touchPad = (w) => Math.max(0, (40 - w) / 2); // on a short bar they move out, to leave enough of it to drag
+    function touchHandles(t, x, w, y) { // y: the middle
+      const h = Math.max(40, ROW), pad = touchPad(w), within = clamp((w - 40) / 2, 0, 20);
+      const zone = (a, b) => `<rect x="${a}" y="${y - h / 2}" width="${b - a}" height="${h}" fill="transparent" pointer-events="all"/>`;
+      const side = (dir, edge, dot) => {
+        const end = dir > 0 ? x + w + pad : x - pad, span = (a, b) => zone(...[end + dir * a, end + dir * b].sort((p, q) => p - q));
+        return `<g data-part="${edge}">${span(-within, TOUCH_EDGE)}<g class="grip" transform="translate(${end + dir * 13} ${y})"><rect x="-10" y="-13" width="20" height="26" rx="5" fill="white" stroke="#6b7280" stroke-width="1.5"/><path d="M-1 -8H1V8H-1ZM-2.5 -3.5V3.5L-6 0ZM2.5 -3.5V3.5L6 0Z" fill="#374151"/></g></g>
+          <g class="dot" data-part="${dot}">${span(TOUCH_EDGE, TOUCH_DOT + 22)}<circle cx="${end + dir * TOUCH_DOT}" cy="${y}" r="9" fill="white" stroke="#2563eb" stroke-width="2.5"/></g>`;
+      };
+      return `<g class="task sel" data-id="${esc(t.id)}">${zone(x - pad, x + w + pad)}${side(-1, 'left', 'in')}${side(1, 'right', 'out')}</g>`;
+    }
 
     function renderMarks() {
       const R = rows(), row = new Map(R.map((r, i) => [r.t?.id, i]));
@@ -754,7 +770,7 @@
         }
         const x = X(t.start), w = X(endOf(t)) - x, y = rowY + (ROW - 1 - BAR) / 2, c = COLORS[t.color] || COLORS.blue, ink = t.color === 'yellow' ? '#111827' : 'white';
         const sel = t.id === selTask, over = drag?.kind === 'link' && drag.over === t.id;
-        const name = t.name + (t.who ? ` · ${t.who}` : ''), side = Math.min(24, (w - textW(name, '13px')) / 2), inside = side >= 8, out = dotOut(w);
+        const name = t.name + (t.who ? ` · ${t.who}` : ''), side = Math.min(24, (w - textW(name, '13px')) / 2), inside = side >= 8, big = sel && touch, out = big ? touchPad(w) + TOUCH_DOT : dotOut(w);
         const e = Math.min(EDGE, w / 3);
         bars += `<g class="task${sel ? ' sel' : ''}" data-id="${esc(t.id)}">
           <title>${esc(name)}&#10;${short(t.start)} – ${short(endOf(t) - 1)}, ${total(t)} day${total(t) === 1 ? '' : 's'}, ${t.progress}% done&#10;Click to edit, drag to move</title>
@@ -764,12 +780,13 @@
           <text x="${inside ? x + side : x + w + out + 18}" y="${y + BAR / 2 + 4.5}" font-size="13" fill="${inside ? ink : '#111827'}" pointer-events="none">${esc(name)}</text>
           <rect class="edge" data-part="left" x="${x}" y="${y}" width="${e}" height="${BAR}" fill="transparent"><title>Drag to change the start</title></rect>
           <rect class="edge" data-part="right" x="${x + w - e}" y="${y}" width="${e}" height="${BAR}" fill="transparent"><title>Drag to change the length</title></rect>
-          ${w >= 48 && !(inside && side < 22) ? [x + 14, x + w - 14].map((gx) => `<path class="grip" transform="translate(${gx} ${y + BAR / 2})" d="M-1 -8H1V8H-1ZM-2.5 -3.5V3.5L-6 0ZM2.5 -3.5V3.5L6 0Z" fill="${ink}" pointer-events="none"/>`).join('') : '' /* ◂|▸, unless the name needs their place */}
-          ${[['in', x - out], ['out', x + w + out]].map(([k, cx]) => `<g class="dot" data-part="${k}"><title>Drag to another task to connect them</title><circle cx="${cx}" cy="${y + BAR / 2}" r="8" fill="transparent"/><circle cx="${cx}" cy="${y + BAR / 2}" r="5" fill="white" stroke="#9e9e9e" stroke-width="2"/></g>`).join('')}
+          ${!big && w >= 48 && !(inside && side < 22) ? [x + 14, x + w - 14].map((gx) => `<path class="grip" transform="translate(${gx} ${y + BAR / 2})" d="M-1 -8H1V8H-1ZM-2.5 -3.5V3.5L-6 0ZM2.5 -3.5V3.5L6 0Z" fill="${ink}" pointer-events="none"/>`).join('') : '' /* ◂|▸, unless the name needs their place */}
+          ${(big ? [] : [['in', x - out], ['out', x + w + out]]).map(([k, cx]) => `<g class="dot" data-part="${k}"><title>Drag to another task to connect them</title><circle cx="${cx}" cy="${y + BAR / 2}" r="8" fill="transparent"/><circle cx="${cx}" cy="${y + BAR / 2}" r="5" fill="white" stroke="#9e9e9e" stroke-width="2"/></g>`).join('')}
         </g>`;
+        if (big) top += touchHandles(t, x, w, y + BAR / 2);
       });
       if (drag?.kind === 'link' && drag.to) {
-        const t = byId(drag.id), a = X(t.start), b = X(endOf(t)), x = drag.part === 'out' ? b + dotOut(b - a) : a - dotOut(b - a);
+        const t = byId(drag.id), a = X(t.start), b = X(endOf(t)), out = touch ? touchPad(b - a) + TOUCH_DOT : dotOut(b - a), x = drag.part === 'out' ? b + out : a - out;
         top += `<path d="M${x} ${midY(R[row.get(t.id)])}L${drag.to}" stroke="${drag.over && drag.problem ? '#dc2626' : '#2563eb'}" stroke-width="2" stroke-dasharray="5 3" pointer-events="none"/><circle cx="${drag.to[0]}" cy="${drag.to[1]}" r="4" fill="#2563eb" pointer-events="none"/>`;
       }
       $('marks').innerHTML = lines + links + bars + top;
@@ -895,7 +912,6 @@
     $('pColors').innerHTML = Object.entries(COLORS).map(([k, c]) => `<button data-c="${k}" aria-label="${k}" title="${k}" style="background:${c};border-color:${c}"></button>`).join('');
 
     // After a tap nothing is focused by itself, as that would bring up the on-screen keyboard
-    let touch = false;
     document.addEventListener('pointerdown', (e) => { touch = e.pointerType !== 'mouse'; }, true);
     document.addEventListener('keydown', () => { touch = false; }, true);
 
@@ -1007,8 +1023,23 @@
       $('body').setPointerCapture(e.pointerId);
     }
 
-    // On touch screens the first tap selects a task, which shows its handles, and the next one edits it
+    // On touch screens the first tap selects a task, which shows its handles, and the next one edits it.
+    // Holding a task picks it up right away
     let tap = null;
+    function holdTap(e) {
+      const held = tap;
+      setTimeout(() => {
+        if (tap !== held || drag) return; // lifted, scrolling or pinching by now
+        tap = null;
+        activateFor(held.id);
+        if (!byId(held.id)) return;
+        selLink = null;
+        selTask = held.id;
+        startDrag(e, 'move', { id: held.id, held: true });
+        renderMarks();
+        navigator.vibrate?.(15);
+      }, 350);
+    }
     function endTap(e) {
       const { id, link, cx, cy } = tap;
       tap = null;
@@ -1033,6 +1064,7 @@
         selTask = was; // still selected after scrolling
         tap = { pointer: e.pointerId, id: g?.dataset.id, link: link?.dataset, cx: e.clientX, cy: e.clientY };
         $('body').setPointerCapture(e.pointerId);
+        if (g) holdTap(e);
         return;
       }
       selLink = null;
@@ -1122,7 +1154,7 @@
         render();
       } else if (!d.moved) {
         renderMarks();
-        if (d.id) openPop(d.id);
+        if (d.id && !d.held) openPop(d.id);
       } else {
         if (d.kind === 'link' && d.over) addLink(...(d.part === 'out' ? [d.id, d.over] : [d.over, d.id]));
         finishEdit();
@@ -1131,7 +1163,12 @@
       syncBar();
     }
     // A finger on the selected bar drags it; anywhere else it scrolls the calendar
-    $('body').addEventListener('touchstart', (e) => { if (e.target.closest('.task.sel')) e.preventDefault(); }, { passive: false });
+    $('body').addEventListener('touchstart', (e) => {
+      if (e.target.closest('.task.sel')) e.preventDefault();
+      // Once a held task is picked up, the finger no longer scrolls. On what is under it, as that gets redrawn
+      else if (e.target.closest('.task')) e.target.addEventListener('touchmove', (m) => { if (drag && m.cancelable) m.preventDefault(); }, { passive: false });
+    }, { passive: false });
+    $('body').addEventListener('contextmenu', (e) => { if (touch) e.preventDefault(); }); // from holding
     $('body').addEventListener('pointermove', (e) => {
       if (!drag || e.pointerId !== drag.pointer) return;
       const first = !drag.moved;
