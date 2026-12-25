@@ -12,8 +12,8 @@ Drag-and-drop Gantt chart in a single HTML file.
 
 ## Features
 - **Create a task:** drag across empty space, double-click, or use the **+** button next to the project's name.
-- **Move, reorder, resize:** drag a bar sideways, up or down, or by its edges.
-- **Connect tasks:** drag from the dot at a bar's end to another bar. Connections that would make a loop are refused.
+- **Move, reorder, resize:** drag a bar sideways, up or down, or by the **◂|▸** handles next to it.
+- **Connect tasks:** drag from the **○** next to a bar to another bar. Connections that would make a loop are refused.
 - **Remove a connection:** click the arrow, then its ✕ or press Delete.
 - **Edit:** click a bar to change its name, dates, person, % done, color and dependencies.
 - **On a touch screen:** hold a bar, then drag to move it. Or tap it to select it, which shows its handles: drag **◂|▸** to resize, **○** to another bar to connect, or tap the bar again to edit. Anywhere else, a finger scrolls the calendar.
