@@ -62,6 +62,7 @@
       z-index: 10;
       width: 280px;
       max-height: calc(100vh - 5rem);
+      max-height: calc(100dvh - 5rem);
       overflow: auto;
       background: white;
       border: 1px solid #d1d5db;
@@ -180,6 +181,7 @@
       width: 310px;
       max-width: calc(100vw - 16px);
       max-height: calc(100vh - 16px);
+      max-height: calc(100dvh - 16px); /* without what the address bar covers */
       overflow: auto;
       background: white;
       border: 1px solid #d1d5db;
@@ -193,7 +195,7 @@
       font-size: 0.9rem;
     }
     #pop[hidden] { display: none; }
-    #pop .full { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 0.5rem; }
+    #pop .full { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 0.5rem; position: sticky; bottom: -0.75rem; margin: 0 -0.75rem -0.75rem; padding: 0.3rem 0.75rem 0.75rem; background: white; } /* always in view, the fields scroll */
     #pop input:not([type="range"]), #pop select { width: 100%; border: 1px solid #d1d5db; border-radius: 6px; padding: 0.25rem 0.45rem; background: white; }
     #pop .prog { display: flex; align-items: center; gap: 0.5rem; }
     #pop .prog input { flex: 1; min-width: 0; }
