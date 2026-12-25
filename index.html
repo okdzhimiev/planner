@@ -152,6 +152,10 @@
     .lrow .hide:hover { color: #111827; }
     @media (hover: hover) { .lrow:not(:hover, :focus-within) .hide { opacity: 0; } } /* always there on touch screens */
 
+    .lrow .drop { border: none; background: none; color: #6b7280; padding: 0; width: 32px; height: 100%; pointer-events: auto; }
+    .lrow .drop:hover { color: #b91c1c; }
+    @media (hover: hover) { .lrow:not(.over) .drop:not(:hover, :focus-visible) { opacity: 0; } }
+
     #body { cursor: crosshair; }
     .none #body { cursor: default; }
     .task { cursor: grab; }
@@ -461,45 +465,52 @@
     }
     const shown = () => store.projects.filter((p) => store.shown.includes(p.id));
     const several = () => store.shown.length > 1;
-    // Tasks can share a row: those marked beside are in the row of the one before them. A row is always in order of time
+    // Tasks can share a row: those marked beside are in the row of the one before them. A row is always in order of time.
+    // Empty rows are counted in the first task after them, as gap: there are none after the last task
     function lanes(p) {
       const L = [];
-      for (const t of p.tasks) if (t.beside && L.length) L.at(-1).push(t); else L.push([t]);
+      for (const t of p.tasks) {
+        if (t.beside && L.length) { L.at(-1).push(t); continue; }
+        for (let k = t.gap || 0; k > 0; k--) L.push([]);
+        L.push([t]);
+      }
       return L;
     }
     function setLanes(p, L) {
+      let gap = 0;
       for (const lane of L) {
         lane.sort((a, b) => a.start - b.start);
-        lane.forEach((t, i) => { if (i) t.beside = true; else delete t.beside; });
+        lane.forEach((t, i) => {
+          delete t.beside;
+          delete t.gap;
+          if (i) t.beside = true; else if (gap) t.gap = gap;
+        });
+        gap = lane.length ? 0 : gap + 1;
       }
       p.tasks = L.flat();
     }
     const overlap = (a, b) => a.start < endOf(b) && b.start < endOf(a);
-    // Tasks of a row that got to overlap: some move to a new row below. The one being edited stays, a guest is the first to go
+    // Tasks of a row that got to overlap: some move to a new row below, or an empty one that is there.
+    // The one being edited stays, a guest is the first to go
     function settle(p, guest) {
-      const out = [], rank = (t) => (t.id === guest ? 1 : t.id === selTask ? -1 : 0);
-      for (let lane of lanes(p)) {
-        while (lane.length) {
-          const keep = [], rest = [];
-          for (const t of lane.sort((a, b) => rank(a) - rank(b) || a.start - b.start)) (keep.some((o) => overlap(o, t)) ? rest : keep).push(t);
-          out.push(keep);
-          lane = rest;
-        }
+      const L = lanes(p), rank = (t) => (t.id === guest ? 1 : t.id === selTask ? -1 : 0);
+      for (let i = 0; i < L.length; i++) {
+        const keep = [], rest = [];
+        for (const t of L[i].sort((a, b) => rank(a) - rank(b) || a.start - b.start)) (keep.some((o) => overlap(o, t)) ? rest : keep).push(t);
+        L[i] = keep;
+        if (rest.length) L.splice(i + 1, L[i + 1]?.length === 0 ? 1 : 0, rest);
       }
-      setLanes(p, out);
+      setLanes(p, L);
     }
-    // For each project its header, without a task, then its tasks, with their tops and heights: the same for those that share a row
+    // For each project its header (head), then its tasks and empty rows, with their tops and heights: the same for tasks that share a row.
+    // n: which row of the project it is
     function rows() {
-      const R = [], gap = drag?.gap; // the row a dragged task has left stays, or those below would move away from the pointer
+      const R = [];
       let y = 0;
       const add = (h, ...items) => { for (const o of items) R.push({ ...o, y, h }); y += h; };
       for (const p of shown()) {
-        add(PROW, { p });
-        for (const lane of lanes(p)) {
-          if (gap && lane.some((t) => t.id === gap)) y += ROW;
-          add(ROW, ...lane.map((t) => ({ p, t })));
-        }
-        if (gap === 'end' && p === P) y += ROW;
+        add(PROW, { p, head: true });
+        lanes(p).forEach((lane, n) => add(ROW, ...(lane.length ? lane.map((t) => ({ p, t, n })) : [{ p, n }])));
       }
       return R;
     }
@@ -557,6 +568,10 @@
     // A task may overlap the tasks it depends on, but it can't finish before they do:
     // it is pushed until it finishes with the last of them
     function normalize(p = P, guest) {
+      push(p);
+      settle(p, guest);
+    }
+    function push(p) { // only the dates
       const map = new Map(p.tasks.map((t) => [t.id, t])), done = new Set();
       const visit = (t) => {
         if (done.has(t.id)) return;
@@ -570,7 +585,6 @@
         if (endOf(t) < min) finishAt(t, min);
       };
       p.tasks.forEach(visit);
-      settle(p, guest);
     }
     // Of the tasks it depends on, the one that finishes last
     const lastDep = (t) => t.deps.map(byId).reduce((m, d) => (m && endOf(m) >= endOf(d) ? m : d), null);
@@ -697,11 +711,13 @@
     }
 
     // Rebuilt only when the rows change: replacing a row while it is being pressed would lose the click
+    const rowKey = (r) => (r.t || r.p).id + (r.t || r.head ? '' : `/${r.n}`);
     function renderList() {
-      const R = rows(), key = R.map((r) => (r.t || r.p).id).join();
+      const R = rows(), key = R.map(rowKey).join();
       if ($('list').dataset.key !== key) {
         $('list').dataset.key = key;
-        $('list').innerHTML = R.map(({ p, t }) => (!t ? `
+        $('list').innerHTML = R.map(({ p, t, n, head }) => (!t && !head ? `
+          <div class="lrow" data-in="${esc(p.id)}" data-n="${n}"><button class="drop" title="Remove this empty row" aria-label="Remove an empty row">✕</button></div>` : head ? `
           <div class="lrow head" data-project="${esc(p.id)}">
             <button class="name" title="Project: click to rename, download as CSV or delete"></button>
             <button class="addTo" title="Add a task to this project" aria-label="Add a task to this project"><svg width="11" height="11" aria-hidden="true"><path d="M5.5 0V11M0 5.5H11" stroke="currentColor" stroke-width="3"/></svg></button>
@@ -714,10 +730,10 @@
     function syncList() {
       const R = rows();
       for (const [i, row] of [...$('list').children].entries()) {
-        const { p, t } = R[i] || {};
-        if (!p || (t || p).id !== (row.dataset.id || row.dataset.project)) continue;
+        const { p, t } = R[i] || {}, { id, project, in: of, n } = row.dataset;
+        if (!p || rowKey(R[i]) !== (id || project || `${of}/${n}`)) continue;
         row.style.top = `${R[i].y}px`;
-        row.querySelector('.name').textContent = (t || p).name || 'Untitled';
+        if (!of) row.querySelector('.name').textContent = (t || p).name || 'Untitled';
       }
       $('hint').hidden = R.some((r) => r.t);
       $('hint').textContent = !store.shown.length ? 'No projects displayed. Check one in the ☰ menu.' : PHONE ? 'Tap + to add a task' : 'Drag on the calendar to add a task';
@@ -838,8 +854,9 @@
             <circle r="9" fill="#dc2626" stroke="white" stroke-width="1.5"/><path d="M-3.5 -3.5L3.5 3.5M3.5 -3.5L-3.5 3.5" stroke="white" stroke-width="2"/></g>`;
         }
       }
-      R.forEach(({ t, y: rowY, h }) => {
-        if (!t) { // a project's header: a plain band over the grid
+      R.forEach(({ t, head, y: rowY, h }) => {
+        if (!t && !head) return;
+        if (head) { // a project's header: a plain band over the grid
           bars += `<rect y="${rowY}" width="${X(v1)}" height="${h - 1}" fill="#d5d9e0" pointer-events="none"/>`;
           bars += `<rect y="${rowY}" width="${X(v1)}" height="2" fill="#8b929c" pointer-events="none"/>`;
           return;
@@ -945,17 +962,20 @@
       return { id: uid(), name: 'New task', start, days, color: keys[P.tasks.length % keys.length], who: '', progress: 0, deps: [] };
     }
     function finishEdit() { commit(); render(); }
-    function addTask(start, days, at = P.tasks.length, beside = false) {
+    function addTask(start, days, row) {
       const t = makeTask(start, days);
-      placeTask(t, at, beside);
+      placeTask(t, row);
       finishEdit();
       reveal(t);
       openPop(t.id, true);
     }
-    // Puts a new task at a place in the list, in the row of the one before it if there is room
-    function placeTask(t, at, beside) {
-      if (beside) t.beside = true;
-      P.tasks.splice(at, 0, t);
+    // Puts a new task in a row of the project, if there is room: else below it. Above all with -1, below them if not given
+    function placeTask(t, row) {
+      const L = lanes(P);
+      row ??= L.length;
+      while (L.length <= row) L.push([]);
+      if (row < 0) L.unshift([t]); else L[row].push(t);
+      setLanes(P, L);
       settle(P, t.id);
     }
     function deleteTask(id) {
@@ -981,9 +1001,14 @@
     // Moves a task as it is, weekends included: the length of its bar stays, the days worked may not.
     // Stops where it would finish before what it depends on.
     function moveBy(t, by) {
+      const kept = shiftBy(t, by);
+      settle(P, t.id);
+      return kept;
+    }
+    function shiftBy(t, by) { // only the dates
       const d = lastDep(t), was = endOf(t), end = Math.max(was + by, d ? endOf(d) : -Infinity);
       setRange(t, t.start + end - was, end);
-      normalize(P, t.id);
+      push(P);
       return end === was + by;
     }
     // Sets a start typed by the user and says why if it can't be kept
@@ -1080,6 +1105,13 @@
     // ---------- Project headers, and the tasks for the keyboard ----------
     $('list').addEventListener('click', (e) => {
       const row = e.target.closest('.lrow');
+      if (row?.dataset.in) { // the ✕ of an empty row
+        closePop();
+        activate(store.projects.find((o) => o.id === row.dataset.in));
+        setLanes(P, lanes(P).filter((_, n) => n !== +row.dataset.n));
+        finishEdit();
+        return;
+      }
       if (row?.dataset.project) {
         const p = store.projects.find((o) => o.id === row.dataset.project), b = e.target.closest('button');
         closePop();
@@ -1093,14 +1125,22 @@
       if (row) openPop(row.dataset.id, true);
     });
 
+    // An empty row shows its ✕ while the mouse is anywhere on it: the list itself lets the mouse through to the calendar
+    function hoverRow(y) {
+      const r = y === undefined || drag ? null : rowAt(rows(), y);
+      for (const row of $('list').querySelectorAll('[data-in]')) row.classList.toggle('over', !!r && rowKey(r) === `${row.dataset.in}/${row.dataset.n}`);
+    }
+    $('scroller').addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' && $('list').querySelector('[data-in]')) hoverRow(at(e)[1]); });
+    $('scroller').addEventListener('pointerleave', () => hoverRow());
+
     // ---------- Dragging ----------
     // Each move starts over from the snapshot, so tasks that were pushed come back when you drag back
     const at = (e) => { const b = $('body').getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
 
-    // The project at a height, and where in it a task added there goes: in the row that is there, if there is one
+    // The project at a height, and which row of it that is, for a task added there. Below the last one there can be empty rows
     function placeAt(y) {
       const R = rows(), r = rowAt(R, y), p = r?.p || shown().at(-1);
-      return { p, at: r ? (r.t ? p.tasks.indexOf(R.findLast((o) => o.y === r.y).t) + 1 : 0) : p.tasks.length, beside: !!r?.t };
+      return { p, row: r ? (r.head ? -1 : r.n) : lanes(p).length + Math.max(0, Math.floor((y - bottomOf(R)) / ROW)) };
     }
 
     function startDrag(e, kind, extra) {
@@ -1161,7 +1201,7 @@
         startDrag(e, part === 'in' || part === 'out' ? 'link' : part || 'move', { id: selTask, part });
         return; // no redraw yet: replacing the element under a finger makes the browser scroll instead
       } else if (link) { activateFor(link.dataset.to); selLink = { from: link.dataset.from, to: link.dataset.to }; }
-      else { const { p, ...place } = placeAt(at(e)[1]); activate(p); startDrag(e, 'create', { place }); }
+      else { const { p, row } = placeAt(at(e)[1]); activate(p); startDrag(e, 'create', { row }); }
       renderMarks();
     });
     $('body').addEventListener('dblclick', (e) => {
@@ -1169,24 +1209,28 @@
       const [x, y] = at(e), place = placeAt(y);
       closePop();
       activate(place.p);
-      addTask(v0 + Math.floor(x / px()), 1, place.at, place.beside);
+      addTask(v0 + Math.floor(x / px()), 1, place.row);
     });
-    // The row for a dragged task, by how far it was dragged from its own. In the middle of a row with room for it,
-    // that row; near the edges of one, or where it would overlap, a row of its own above or below
+    // The row for a dragged task, by how far it was dragged from its own. An empty row, or the middle of one with room for it:
+    // that row, and its own stays, maybe empty. Near the edges of one, or where it would overlap: it moves there with its row
     function moveRow(t, y) {
-      const was = lanes({ tasks: drag.snapshot }), i = was.findIndex((l) => l.some((o) => o.id === t.id)), by = (y - drag.y) / ROW;
-      const k = Math.abs(by) < 0.5 ? i : clamp(Math.floor(i + 0.5 + by), 0, was.length - 1), part = i + 0.5 + by - k;
-      const L = lanes(P).filter((l) => l[0] !== t); // it is alone in the last one for now
-      const find = (lane) => L.findIndex((l) => l.some((o) => o.id === lane?.find((q) => q.id !== t.id)?.id)); // pushed tasks may have added rows
-      const j = find(was[k]), alone = was[i].length === 1, home = () => { const n = find(was[i + 1]); return n < 0 ? L.length : n; };
-      const free = j >= 0 && !L[j].some((o) => overlap(o, t));
-      drag.gap = null;
-      if (j < 0) L.splice(home(), 0, [t]); // back in its own row
-      else if (free && (k === i || (part > 0.2 && part < 0.8))) {
-        if (alone) drag.gap = was[i + 1]?.[0].id || 'end';
-        L[j].push(t);
-      } else L.splice(k === i || part >= 0.5 ? j + 1 : j, 0, [t]);
-      setLanes(P, L);
+      const L = lanes(P), i = L.findIndex((l) => l.includes(t)), by = (y - drag.y) / ROW;
+      const last = P === shown().at(-1) ? i + Math.floor((+$('body').getAttribute('height') - drag.y) / ROW) : L.length; // as far down as there is space
+      const k = Math.abs(by) < 0.5 ? i : clamp(Math.floor(i + 0.5 + by), 0, Math.max(last, L.length - 1)), part = i + 0.5 + by - k;
+      if (k !== i) {
+        L[i] = L[i].filter((o) => o !== t);
+        while (L.length <= k) L.push([]);
+        const free = !L[k].some((o) => overlap(o, t));
+        if (!L[k].length || (free && part > 0.2 && part < 0.8)) L[k].push(t);
+        else {
+          const to = part >= 0.5 ? k + 1 : k;
+          L.splice(to, 0, [t]);
+          const from = to <= i ? i + 1 : i;
+          if (!L[from].length) L.splice(from, 1);
+        }
+        setLanes(P, L);
+      }
+      settle(P, t.id);
     }
 
     function updateDrag() {
@@ -1199,8 +1243,7 @@
       P.tasks = clone(d.snapshot);
       const t = byId(d.id), by = Math.round((x - d.x) / px());
       if (d.kind === 'move') {
-        setLanes(P, [...lanes(P).map((l) => l.filter((o) => o !== t)).filter((l) => l.length), [t]]);
-        moveBy(t, by);
+        shiftBy(t, by);
         moveRow(t, y);
       } else if (d.kind === 'right') {
         setEnd(t, endOf(t) + by);
@@ -1211,7 +1254,7 @@
         const [a, b] = [d.x, x].map((v) => clamp(v0 + Math.floor(v / px()), v0, v1 - 1)).sort((p, q) => p - q);
         d.task ||= makeTask(a, 1);
         setRange(d.task, a, b + 1);
-        placeTask(d.task, d.place.at, d.place.beside);
+        placeTask(d.task, d.row);
         selTask = d.task.id;
       } else if (d.kind === 'link') {
         const R = rows(), row = rowAt(R, y), off = (o) => Math.max(X(o.start) - x, x - X(endOf(o)));
@@ -1515,7 +1558,7 @@
     function toCsv(ps, named = ps.length > 1) {
       const q = (v) => (/[",;\t\r\n]|^\s|\s$/.test(v) ? `"${String(v).replace(/"/g, '""')}"` : v);
       const no = new Map(ps.flatMap((p) => p.tasks).map((t, i) => [t.id, i + 1])), names = csvNames();
-      const shared = ps.some((p) => p.tasks.some((t) => t.beside)); // only then there is a column for the rows
+      const shared = ps.some((p) => p.tasks.some((t) => t.beside || t.gap)); // or empty: only then there is a column for the rows
       const lines = ps.flatMap((p) => {
         const row = new Map(lanes(p).flatMap((l, i) => l.map((t) => [t, i + 1])));
         return p.tasks.map((t) => [names.get(p), no.get(t.id), t.name, iso(t.start), iso(endOf(t) - 1), total(t), t.who, t.progress, t.color, t.deps.map((d) => no.get(d)).join(' '), ...(shared ? [row.get(t)] : [])]);
@@ -1542,12 +1585,12 @@
       renderMarks();
       // The names next to the bars and those of the projects have to fit too
       const names = [...$('marks').querySelectorAll('.task > text')].map((t) => +t.getAttribute('x') + textW(t.textContent, '13px'));
-      v1 = Math.max(v1, v0 + Math.ceil((Math.max(300, ...names, ...R.map(({ p, t }) => (t ? 0 : textW(p.name, 'bold 14px')))) + 20) / scale));
+      v1 = Math.max(v1, v0 + Math.ceil((Math.max(300, ...names, ...R.map(({ p, head }) => (!head ? 0 : textW(p.name, 'bold 14px')))) + 20) / scale));
       const w = X(v1);
       renderMarks();
       renderGrid(w, h);
       svg.innerHTML = `<rect width="${w}" height="${h}" fill="white"/><g transform="translate(0 ${HEAD})">${$('grid').innerHTML}${$('marks').innerHTML}
-        ${R.map(({ p, t, y }) => (t ? '' : `<text x="10" y="${y + PROW / 2 + 5}" font-size="14" font-weight="bold" fill="#111827">${esc(p.name || 'Untitled')}</text>`)).join('')}</g>${headSvg(0, w)}
+        ${R.map(({ p, head, y }) => (!head ? '' : `<text x="10" y="${y + PROW / 2 + 5}" font-size="14" font-weight="bold" fill="#111827">${esc(p.name || 'Untitled')}</text>`)).join('')}</g>${headSvg(0, w)}
         <path d="M0 ${HEAD - 0.5}H${w}" stroke="#8b929c"/>`;
       [v0, v1] = was;
       render();
@@ -1619,7 +1662,9 @@
         };
         return { t, end: end !== null && end >= start ? end : null, key: get('id') || String(i + 1), deps: get('deps'), row: get('row') };
       });
-      const L = [], byRow = new Map(); // tasks with the same Row share one
+      // Tasks with the same Row share one. If all have a number, those left out are empty rows
+      const nos = raw.map((o) => (/^[1-9]\d*$/.test(o.row) ? +o.row : Infinity)), top = Math.max(...nos), numbered = top <= raw.length + 1000;
+      const L = numbered ? Array.from({ length: top }, () => []) : [], byRow = new Map(numbered ? L.map((l, i) => [String(i + 1), l]) : []);
       for (const { t, end, row } of raw) {
         // The end date wins over the days, which may have been counted with weekends
         if (end === null) t.days ||= 1; else setRange(t, t.start, end + 1);
