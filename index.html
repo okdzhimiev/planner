@@ -140,7 +140,7 @@
     svg { display: block; user-select: none; -webkit-user-select: none; }
     svg text { font-family: inherit; }
 
-    .lrow { height: var(--row); display: flex; align-items: center; padding: 0 0.3rem; }
+    .lrow { position: absolute; left: 0; right: 0; height: var(--row); display: flex; align-items: center; padding: 0 0.3rem; }
     .lrow .name { overflow: hidden; text-overflow: ellipsis; }
     .lrow:not(.head) .name:not(:focus-visible) { opacity: 0; }
     .lrow.head { height: var(--prow); padding-top: 2px; gap: 7px; background: #d5d9e0; pointer-events: auto; }
@@ -161,7 +161,8 @@
     .task .dot, .task .grip { opacity: 0; }
     .task:not(:hover, .sel) .far, body:is(.busy, .linking) .far { pointer-events: none; } /* handles that aren't shown don't get in the way */
     .task.sel .aside { transform: translateX(var(--shift)); } /* a name next to its bar makes room for them */
-    @media (hover: hover) { .task:hover .aside { transform: translateX(var(--shift)); } }
+    @media (hover: hover) { .task:hover .aside { transform: translateX(var(--shift)); } .task:hover .aside.tight { opacity: 0; } }
+    .task.sel .aside.tight { opacity: 0; } /* no room to move before the next task in the row */
     .task.sel :is(.dot, .grip) { opacity: 1; } /* on touch screens, after a first tap */
     @media (hover: hover) { .task:hover :is(.dot, .grip) { opacity: 1; } }
     body.busy .task:not(.sel) :is(.dot, .grip), body.linking .task .grip { opacity: 0; }
@@ -460,11 +461,46 @@
     }
     const shown = () => store.projects.filter((p) => store.shown.includes(p.id));
     const several = () => store.shown.length > 1;
-    // Each row: a task, or only a project for its header, its top and height
+    // Tasks can share a row: those marked beside are in the row of the one before them. A row is always in order of time
+    function lanes(p) {
+      const L = [];
+      for (const t of p.tasks) if (t.beside && L.length) L.at(-1).push(t); else L.push([t]);
+      return L;
+    }
+    function setLanes(p, L) {
+      for (const lane of L) {
+        lane.sort((a, b) => a.start - b.start);
+        lane.forEach((t, i) => { if (i) t.beside = true; else delete t.beside; });
+      }
+      p.tasks = L.flat();
+    }
+    const overlap = (a, b) => a.start < endOf(b) && b.start < endOf(a);
+    // Tasks of a row that got to overlap: some move to a new row below. The one being edited stays, a guest is the first to go
+    function settle(p, guest) {
+      const out = [], rank = (t) => (t.id === guest ? 1 : t.id === selTask ? -1 : 0);
+      for (let lane of lanes(p)) {
+        while (lane.length) {
+          const keep = [], rest = [];
+          for (const t of lane.sort((a, b) => rank(a) - rank(b) || a.start - b.start)) (keep.some((o) => overlap(o, t)) ? rest : keep).push(t);
+          out.push(keep);
+          lane = rest;
+        }
+      }
+      setLanes(p, out);
+    }
+    // For each project its header, without a task, then its tasks, with their tops and heights: the same for those that share a row
     function rows() {
-      const R = shown().flatMap((p) => [{ p, h: PROW }, ...p.tasks.map((t) => ({ p, t, h: ROW }))]);
+      const R = [], gap = drag?.gap; // the row a dragged task has left stays, or those below would move away from the pointer
       let y = 0;
-      for (const r of R) { r.y = y; y += r.h; }
+      const add = (h, ...items) => { for (const o of items) R.push({ ...o, y, h }); y += h; };
+      for (const p of shown()) {
+        add(PROW, { p });
+        for (const lane of lanes(p)) {
+          if (gap && lane.some((t) => t.id === gap)) y += ROW;
+          add(ROW, ...lane.map((t) => ({ p, t })));
+        }
+        if (gap === 'end' && p === P) y += ROW;
+      }
       return R;
     }
     const bottomOf = (R) => (R.length ? R.at(-1).y + R.at(-1).h : 0);
@@ -520,7 +556,7 @@
 
     // A task may overlap the tasks it depends on, but it can't finish before they do:
     // it is pushed until it finishes with the last of them
-    function normalize(p = P) {
+    function normalize(p = P, guest) {
       const map = new Map(p.tasks.map((t) => [t.id, t])), done = new Set();
       const visit = (t) => {
         if (done.has(t.id)) return;
@@ -534,6 +570,7 @@
         if (endOf(t) < min) finishAt(t, min);
       };
       p.tasks.forEach(visit);
+      settle(p, guest);
     }
     // Of the tasks it depends on, the one that finishes last
     const lastDep = (t) => t.deps.map(byId).reduce((m, d) => (m && endOf(m) >= endOf(d) ? m : d), null);
@@ -678,7 +715,9 @@
       const R = rows();
       for (const [i, row] of [...$('list').children].entries()) {
         const { p, t } = R[i] || {};
-        if (p && (t || p).id === (row.dataset.id || row.dataset.project)) row.querySelector('.name').textContent = (t || p).name || 'Untitled';
+        if (!p || (t || p).id !== (row.dataset.id || row.dataset.project)) continue;
+        row.style.top = `${R[i].y}px`;
+        row.querySelector('.name').textContent = (t || p).name || 'Untitled';
       }
       $('hint').hidden = R.some((r) => r.t);
       $('hint').textContent = !store.shown.length ? 'No projects displayed. Check one in the ☰ menu.' : PHONE ? 'Tap + to add a task' : 'Drag on the calendar to add a task';
@@ -686,6 +725,12 @@
 
     const measure = document.createElement('canvas').getContext('2d');
     function textW(s, font) { measure.font = `${font} system-ui, sans-serif`; return measure.measureText(s).width; }
+
+    function cut(s, w) { // to that width
+      if (textW(s, '13px') <= w) return s;
+      while (s && textW(`${s}…`, '13px') > w) s = s.slice(0, -1).trimEnd();
+      return s && `${s}…`;
+    }
 
     function roundedPath(pts) {
       let d = `M${pts[0]}`;
@@ -699,18 +744,30 @@
     }
     const midY = (r) => r.y + r.h / 2;
 
-    function linkPoints(R, i, j) { // between two rows
+    function linkPoints(R, i, j) { // between two tasks
       const from = R[i].t, to = R[j].t;
-      const x1 = X(endOf(from)), y1 = midY(R[i]), x2 = X(to.start), y2 = midY(R[j]), dir = Math.sign(j - i), s = 12;
+      const x1 = X(endOf(from)), y1 = midY(R[i]), x2 = X(to.start), y2 = midY(R[j]), dir = Math.sign(y2 - y1), s = 12;
       const lead = 24; // from the last turn to the task: the arrowhead and some straight line before it
       const roomy = x2 - x1 >= s + 16, xl = x2 - lead;
       const down = roomy ? x1 + s : xl; // where a line from the right side would run down
-      const hidden = R.slice(Math.min(i, j) + 1, Math.max(i, j)).some(({ t }) => X(t.start) < down && down < X(endOf(t)));
+      const others = (y) => R.filter((r) => r.t && r.t !== from && r.t !== to && midY(r) === y).map((r) => r.t);
+      const next = others(y1).some((t) => X(t.start) < x1 + s && X(endOf(t)) > x1); // right after the first one, in its row
+      const before = (x) => others(y2).some((t) => X(t.start) < x2 && X(endOf(t)) > x); // in the way in the second's row
+      const under = Math.min(Math.max(px() / 2, lead), (x1 - X(from.start)) / 2); // how far from its end a line leaves the bottom of the first
+      // Along the edge of the second one's row, past the others in it
+      const around = () => {
+        const ym = y2 - (dir || -1) * ROW / 2, edge = R[i].y + (ROW - 1 - BAR) / 2 + (dir < 0 ? 0 : BAR);
+        return [...(next ? [[x1 - under, edge]] : [[x1, y1], [x1 + s, y1]]), [next ? x1 - under : x1 + s, ym], [xl, ym], [xl, y2], [x2, y2]];
+      };
+      if (!dir) return x2 - x1 >= 14 && !before(x1) ? [[x1, y1], [x2, y2]] : around();
+      const [top, bottom] = [Math.min(y1, y2), Math.max(y1, y2)];
+      const hidden = next || R.some((r) => r.t && midY(r) > top && midY(r) < bottom && X(r.t.start) < down && down < X(endOf(r.t)));
       // The next task starts right after or overlaps, or the line would go under a task in between:
       // out of the bottom (or top) of the bar, the day before, with a single turn
       const x0 = Math.min(x1, x2);
       const x = x0 - Math.min(Math.max(px() / 2, lead), x0 - X(from.start) - 4);
-      if ((x2 <= x1 || hidden) && x > X(from.start) && x2 - x >= 15) return [[x, R[i].y + (ROW - 1 - BAR) / 2 + (dir > 0 ? BAR : 0)], [x, y2], [x2, y2]];
+      if ((x2 <= x1 || hidden) && x > X(from.start) && x2 - x >= 15 && !before(x)) return [[x, R[i].y + (ROW - 1 - BAR) / 2 + (dir > 0 ? BAR : 0)], [x, y2], [x2, y2]];
+      if (next || before(roomy ? down : xl)) return around();
       // Otherwise out of the right side
       if (roomy) return [[x1, y1], [down, y1], [down, y2], [x2, y2]];
       const ym = y1 + dir * ROW / 2; // no room: go around right next to the first task, then straight to the row
@@ -724,7 +781,15 @@
     // Handles next to a bar: ◂|▸ to resize, further out ○ to connect. Bigger areas for a finger
     const EDGE_OUT = 28, DOT_OUT = 44; // how far out the first ends, and where the second is
     const pad = (w) => Math.max(0, ((touch ? 40 : 12) - w) / 2); // on a short bar they move out, to leave enough of it to drag
-    function handles(x, w, y) { // y: the middle
+    // The free space in its row before (-1) or after (1) a task
+    function room(R, t, dir) {
+      const { y } = R.find((r) => r.t === t), a = X(t.start), b = X(endOf(t));
+      return Math.min(...R.filter((r) => r.t && r.t !== t && r.y === y).map((r) => (dir > 0 ? X(r.t.start) - b : a - X(endOf(r.t)))).filter((d) => d >= 0), Infinity);
+    }
+    // Next to another task the handles of a mouse are inside the bar, or they would cover that one
+    const isTight = (R, t, dir) => !touch && room(R, t, dir) < DOT_OUT + 14 + pad(X(endOf(t)) - X(t.start));
+    const inner = (w) => Math.min(13, w / 5); // the width of each, then
+    function handles(x, w, y, tight, clear, ink) { // y: the middle; at the left and right: tight, whether they go inside; clear, the space beside the name there
       const h = touch ? Math.max(40, ROW) : ROW - 1, k = touch ? 1 : Math.min(1, (ROW - 2) / 28); // smaller in low rows
       const L = x - pad(w), R = x + w + pad(w), within = touch ? clamp((w - 40) / 2, 0, EDGE) : Math.min(EDGE, w / 3);
       const zone = (a, b, far) => `<rect${far ? ' class="far"' : ''} x="${Math.min(a, b)}" y="${y - h / 2}" width="${Math.abs(b - a)}" height="${h}" fill="transparent" pointer-events="all"/>`;
@@ -732,7 +797,14 @@
           <g class="grip" pointer-events="none" transform="translate(${end + dir * 13} ${y}) scale(${k})"><rect x="-10" y="-13" width="20" height="26" rx="5" fill="white" stroke="#6b7280" stroke-width="1.5"/><path d="M-1 -8H1V8H-1ZM-2.5 -3.5V3.5L-6 0ZM2.5 -3.5V3.5L6 0Z" fill="#374151"/></g></g>
         <g class="dot" data-part="${dot}"><title>Drag to another task to connect them</title>${zone(end + dir * EDGE_OUT, end + dir * (DOT_OUT + (touch ? 22 : 14)), true)}
           <circle cx="${end + dir * DOT_OUT}" cy="${y}" r="${9 * k}" fill="white" stroke="#6b7280" stroke-width="2" pointer-events="none"/></g>`;
-      return zone(L, R) + side(L, -1, 'left', 'in', 'Drag to change the start') + side(R, 1, 'right', 'out', 'Drag to change the length');
+      const inside = (end, dir, edge, dot, tip) => {
+        const a = inner(w);
+        return `<g class="edge" data-part="${edge}"><title>${tip}</title>${zone(end - dir * a, end - dir * 2.2 * a)}
+          ${w >= 80 && clear[dir > 0 ? 1 : 0] >= 28 ? `<path class="grip" transform="translate(${end - dir * 1.6 * a} ${y})" d="M-1 -8H1V8H-1ZM-2.5 -3.5V3.5L-6 0ZM2.5 -3.5V3.5L6 0Z" fill="${ink}" pointer-events="none"/>` : ''}</g>
+        <g class="dot" data-part="${dot}"><title>Drag to another task to connect them</title>${zone(end - dir * a, end)}
+          <circle cx="${end - dir * a / 2}" cy="${y}" r="${Math.min(5, a / 2)}" fill="white" stroke="#6b7280" stroke-width="2" pointer-events="none"/></g>`;
+      };
+      return zone(L, R) + (tight[0] ? inside : side)(tight[0] ? x : L, -1, 'left', 'in', 'Drag to change the start') + (tight[1] ? inside : side)(tight[1] ? x + w : R, 1, 'right', 'out', 'Drag to change the length');
     }
 
     function renderMarks() {
@@ -740,10 +812,10 @@
       let lines = '', links = '', bars = '', top = '';
       // The lines between the rows are here and not in the grid, as rows can shift during a drag
       const line = (y) => { lines += `<path d="M0 ${y - 0.5}H${X(v1)}" stroke="#d9dce1" pointer-events="none"/>`; };
-      for (const r of R) line(r.y + r.h);
+      R.forEach((r, i) => { if (r.y !== R[i - 1]?.y) { line(r.y); line(r.y + r.h); } });
       for (let y = bottomOf(R) + ROW; y <= +$('body').getAttribute('height'); y += ROW) line(y);
       // Arrows from one task share a line: the shorter go on top, so each has a part to click
-      const far = ([id, t]) => Math.abs(row.get(id) - row.get(t.id));
+      const far = ([id, t]) => Math.abs(R[row.get(id)].y - R[row.get(t.id)].y);
       const deps = R.flatMap(({ t }) => (t ? t.deps.map((id) => [id, t]) : [])).sort((a, b) => far(b) - far(a));
       const paths = deps.map(([id, t]) => linkPoints(R, row.get(id), row.get(t.id)));
       // Those out of the bottom of the same task leave together, where the leftmost does (the same for the top)
@@ -774,19 +846,27 @@
         }
         const x = X(t.start), w = X(endOf(t)) - x, y = rowY + (ROW - 1 - BAR) / 2, c = COLORS[t.color] || COLORS.blue, ink = t.color === 'yellow' ? '#111827' : 'white';
         const sel = t.id === selTask, over = drag?.kind === 'link' && drag.over === t.id;
-        const name = t.name + (t.who ? ` · ${t.who}` : ''), side = Math.min(24, (w - textW(name, '13px')) / 2), inside = side >= 8, out = dotOut(w), mid = y + BAR / 2;
+        const full = t.name + (t.who ? ` · ${t.who}` : ''), out = dotOut(w), mid = y + BAR / 2;
+        const free = room(R, t, 1) - out - 18 - 6; // for the name, next to the bar
+        let name = full, side = Math.min(24, (w - textW(name, '13px')) / 2), inside = side >= 8;
+        if (!inside && textW(name, '13px') > free) { // cut where there is more room
+          inside = w - 16 > free;
+          name = cut(full, inside ? w - 16 : free);
+          side = 8;
+        }
+        const aside = pad(w) + DOT_OUT - out, tight = [isTight(R, t, -1), isTight(R, t, 1)], clear = inside ? [side, w - side - textW(name, '13px')] : [w, w];
         bars += `<g class="task${sel ? ' sel' : ''}" data-id="${esc(t.id)}">
-          <title>${esc(name)}&#10;${short(t.start)} – ${short(endOf(t) - 1)}, ${total(t)} day${total(t) === 1 ? '' : 's'}, ${t.progress}% done&#10;Click to edit, drag to move</title>
+          <title>${esc(full)}&#10;${short(t.start)} – ${short(endOf(t) - 1)}, ${total(t)} day${total(t) === 1 ? '' : 's'}, ${t.progress}% done&#10;Click to edit, drag to move</title>
           <rect x="${x + 0.5}" y="${y}" width="${Math.max(1, w - 1)}" height="${BAR}" rx="2" fill="${c}"/>
           ${over ? `<rect x="${x + 0.5}" y="${y + 0.5}" width="${Math.max(1, w - 1)}" height="${BAR - 1}" rx="2" fill="none" stroke="${drag.problem ? '#dc2626' : '#16a34a'}" stroke-width="3"/>` : ''}
-          <text${inside ? '' : ` class="aside" style="--shift: ${pad(w) + DOT_OUT - out}px"`} x="${inside ? x + side : x + w + out + 18}" y="${mid + 4.5}" font-size="13" fill="${inside ? ink : '#111827'}" pointer-events="none">${esc(name)}</text>
+          <text${inside || tight[1] ? '' : ` class="aside${textW(name, '13px') + aside > free ? ' tight' : ''}" style="--shift: ${aside}px"`} x="${inside ? x + side : x + w + out + 18}" y="${mid + 4.5}" font-size="13" fill="${inside ? ink : '#111827'}" pointer-events="none">${esc(name)}</text>
           ${drag?.kind === 'link' ? [x - out, x + w + out].map((cx) => `<circle class="spot" cx="${cx}" cy="${mid}" r="5" fill="white" stroke="#9e9e9e" stroke-width="2" pointer-events="none"/>`).join('') : ''}
-          ${sel && touch ? '' : handles(x, w, mid)}
+          ${sel && touch ? '' : handles(x, w, mid, tight, clear, ink)}
         </g>`;
-        if (sel && touch) top += `<g class="task sel" data-id="${esc(t.id)}">${handles(x, w, mid)}</g>`; // over the other tasks, as they are taller than a row
+        if (sel && touch) top += `<g class="task sel" data-id="${esc(t.id)}">${handles(x, w, mid, tight, clear, ink)}</g>`; // over the other tasks, as they are taller than a row
       });
       if (drag?.kind === 'link' && drag.to) {
-        const t = byId(drag.id), a = X(t.start), b = X(endOf(t)), out = pad(b - a) + DOT_OUT, x = drag.part === 'out' ? b + out : a - out;
+        const t = byId(drag.id), a = X(t.start), b = X(endOf(t)), out = isTight(R, t, drag.part === 'out' ? 1 : -1) ? -inner(b - a) / 2 : pad(b - a) + DOT_OUT, x = drag.part === 'out' ? b + out : a - out;
         top += `<path d="M${x} ${midY(R[row.get(t.id)])}L${drag.to}" stroke="${drag.over && drag.problem ? '#dc2626' : '#2563eb'}" stroke-width="2" stroke-dasharray="5 3" pointer-events="none"/><circle cx="${drag.to[0]}" cy="${drag.to[1]}" r="4" fill="#2563eb" pointer-events="none"/>`;
       }
       $('marks').innerHTML = lines + links + bars + top;
@@ -865,16 +945,22 @@
       return { id: uid(), name: 'New task', start, days, color: keys[P.tasks.length % keys.length], who: '', progress: 0, deps: [] };
     }
     function finishEdit() { commit(); render(); }
-    function addTask(start, days, at = P.tasks.length) {
+    function addTask(start, days, at = P.tasks.length, beside = false) {
       const t = makeTask(start, days);
-      P.tasks.splice(at, 0, t);
+      placeTask(t, at, beside);
       finishEdit();
       reveal(t);
       openPop(t.id, true);
     }
+    // Puts a new task at a place in the list, in the row of the one before it if there is room
+    function placeTask(t, at, beside) {
+      if (beside) t.beside = true;
+      P.tasks.splice(at, 0, t);
+      settle(P, t.id);
+    }
     function deleteTask(id) {
       const t = byId(id);
-      P.tasks = P.tasks.filter((o) => o.id !== id);
+      setLanes(P, lanes(P).map((l) => l.filter((o) => o !== t)));
       for (const o of P.tasks) o.deps = o.deps.filter((d) => d !== id);
       closePop();
       finishEdit();
@@ -897,13 +983,13 @@
     function moveBy(t, by) {
       const d = lastDep(t), was = endOf(t), end = Math.max(was + by, d ? endOf(d) : -Infinity);
       setRange(t, t.start + end - was, end);
-      normalize();
+      normalize(P, t.id);
       return end === was + by;
     }
     // Sets a start typed by the user and says why if it can't be kept
     function setStart(t, n) {
       moveTo(t, n);
-      normalize();
+      normalize(P, t.id);
       if (t.start > n) sayWhy(t);
     }
 
@@ -1011,10 +1097,10 @@
     // Each move starts over from the snapshot, so tasks that were pushed come back when you drag back
     const at = (e) => { const b = $('body').getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
 
-    // The project at a height, and where in it a task added there goes
+    // The project at a height, and where in it a task added there goes: in the row that is there, if there is one
     function placeAt(y) {
       const R = rows(), r = rowAt(R, y), p = r?.p || shown().at(-1);
-      return { p, at: r ? (r.t ? p.tasks.indexOf(r.t) + 1 : 0) : p.tasks.length };
+      return { p, at: r ? (r.t ? p.tasks.indexOf(R.findLast((o) => o.y === r.y).t) + 1 : 0) : p.tasks.length, beside: !!r?.t };
     }
 
     function startDrag(e, kind, extra) {
@@ -1075,7 +1161,7 @@
         startDrag(e, part === 'in' || part === 'out' ? 'link' : part || 'move', { id: selTask, part });
         return; // no redraw yet: replacing the element under a finger makes the browser scroll instead
       } else if (link) { activateFor(link.dataset.to); selLink = { from: link.dataset.from, to: link.dataset.to }; }
-      else { const { p, at: i } = placeAt(at(e)[1]); activate(p); startDrag(e, 'create', { at: i }); }
+      else { const { p, ...place } = placeAt(at(e)[1]); activate(p); startDrag(e, 'create', { place }); }
       renderMarks();
     });
     $('body').addEventListener('dblclick', (e) => {
@@ -1083,14 +1169,24 @@
       const [x, y] = at(e), place = placeAt(y);
       closePop();
       activate(place.p);
-      addTask(v0 + Math.floor(x / px()), 1, place.at);
+      addTask(v0 + Math.floor(x / px()), 1, place.at, place.beside);
     });
-    function moveRow(id, y) {
-      const from = drag.snapshot.findIndex((t) => t.id === id);
-      const dy = (y - drag.y) / ROW;
-      const steps = Math.sign(dy) * Math.floor(Math.abs(dy) + 0.35); // a little sticky, so moving sideways keeps the row
-      const to = clamp(from + steps, 0, P.tasks.length - 1);
-      P.tasks.splice(to, 0, ...P.tasks.splice(from, 1));
+    // The row for a dragged task, by how far it was dragged from its own. In the middle of a row with room for it,
+    // that row; near the edges of one, or where it would overlap, a row of its own above or below
+    function moveRow(t, y) {
+      const was = lanes({ tasks: drag.snapshot }), i = was.findIndex((l) => l.some((o) => o.id === t.id)), by = (y - drag.y) / ROW;
+      const k = Math.abs(by) < 0.5 ? i : clamp(Math.floor(i + 0.5 + by), 0, was.length - 1), part = i + 0.5 + by - k;
+      const L = lanes(P).filter((l) => l[0] !== t); // it is alone in the last one for now
+      const find = (lane) => L.findIndex((l) => l.some((o) => o.id === lane?.find((q) => q.id !== t.id)?.id)); // pushed tasks may have added rows
+      const j = find(was[k]), alone = was[i].length === 1, home = () => { const n = find(was[i + 1]); return n < 0 ? L.length : n; };
+      const free = j >= 0 && !L[j].some((o) => overlap(o, t));
+      drag.gap = null;
+      if (j < 0) L.splice(home(), 0, [t]); // back in its own row
+      else if (free && (k === i || (part > 0.2 && part < 0.8))) {
+        if (alone) drag.gap = was[i + 1]?.[0].id || 'end';
+        L[j].push(t);
+      } else L.splice(k === i || part >= 0.5 ? j + 1 : j, 0, [t]);
+      setLanes(P, L);
     }
 
     function updateDrag() {
@@ -1103,8 +1199,9 @@
       P.tasks = clone(d.snapshot);
       const t = byId(d.id), by = Math.round((x - d.x) / px());
       if (d.kind === 'move') {
+        setLanes(P, [...lanes(P).map((l) => l.filter((o) => o !== t)).filter((l) => l.length), [t]]);
         moveBy(t, by);
-        moveRow(d.id, y);
+        moveRow(t, y);
       } else if (d.kind === 'right') {
         setEnd(t, endOf(t) + by);
       } else if (d.kind === 'left') {
@@ -1114,16 +1211,16 @@
         const [a, b] = [d.x, x].map((v) => clamp(v0 + Math.floor(v / px()), v0, v1 - 1)).sort((p, q) => p - q);
         d.task ||= makeTask(a, 1);
         setRange(d.task, a, b + 1);
-        P.tasks.splice(d.at, 0, d.task);
+        placeTask(d.task, d.place.at, d.place.beside);
         selTask = d.task.id;
       } else if (d.kind === 'link') {
-        const o = rowAt(rows(), y)?.t;
+        const R = rows(), row = rowAt(R, y), off = (o) => Math.max(X(o.start) - x, x - X(endOf(o)));
+        const o = row?.t && R.filter((r) => r.y === row.y).map((r) => r.t).sort((a, b) => off(a) - off(b))[0]; // the nearest one in the row
         d.to = [x, y];
         d.over = o && o.id !== d.id && x > X(o.start) - 18 && x < X(endOf(o)) + 18 ? o.id : null;
         d.problem = d.over && linkProblem(...(d.part === 'out' ? [d.id, d.over] : [d.over, d.id]));
       }
-      const order = P.tasks.map((t) => t.id).join();
-      if (order !== d.order) { d.order = order; renderList(); }
+      renderList();
       renderMarks();
     }
 
@@ -1154,7 +1251,9 @@
         render();
       } else if (!d.moved) {
         renderMarks();
-        if (d.id && !d.held) openPop(d.id);
+        // The big handles may be over another task: a tap there is for that one
+        const under = touch && d.part && document.elementsFromPoint(d.cx, d.cy).map((el) => el.closest('.task')?.dataset.id).find((id) => id && id !== d.id);
+        if (under) { selTask = under; renderMarks(); } else if (d.id && !d.held) openPop(d.id);
       } else {
         if (d.kind === 'link' && d.over) addLink(...(d.part === 'out' ? [d.id, d.over] : [d.over, d.id]));
         finishEdit();
@@ -1416,10 +1515,12 @@
     function toCsv(ps, named = ps.length > 1) {
       const q = (v) => (/[",;\t\r\n]|^\s|\s$/.test(v) ? `"${String(v).replace(/"/g, '""')}"` : v);
       const no = new Map(ps.flatMap((p) => p.tasks).map((t, i) => [t.id, i + 1])), names = csvNames();
+      const shared = ps.some((p) => p.tasks.some((t) => t.beside)); // only then there is a column for the rows
       const lines = ps.flatMap((p) => {
-        return p.tasks.map((t) => [names.get(p), no.get(t.id), t.name, iso(t.start), iso(endOf(t) - 1), total(t), t.who, t.progress, t.color, t.deps.map((d) => no.get(d)).join(' ')]);
+        const row = new Map(lanes(p).flatMap((l, i) => l.map((t) => [t, i + 1])));
+        return p.tasks.map((t) => [names.get(p), no.get(t.id), t.name, iso(t.start), iso(endOf(t) - 1), total(t), t.who, t.progress, t.color, t.deps.map((d) => no.get(d)).join(' '), ...(shared ? [row.get(t)] : [])]);
       });
-      return [['Project', 'ID', 'Task', 'Start', 'End', 'Days', 'Who', 'Done %', 'Color', 'Depends on'], ...lines]
+      return [['Project', 'ID', 'Task', 'Start', 'End', 'Days', 'Who', 'Done %', 'Color', 'Depends on', ...(shared ? ['Row'] : [])], ...lines]
         .map((r) => (named ? r : r.slice(1)).map(q).join(',')).join('\r\n') + '\r\n';
     }
     const titleOf = (ps) => (ps.length > 1 ? `projects ${iso(today())}` : csvNames().get(ps[0]));
@@ -1489,9 +1590,9 @@
       const c = {
         project: col('project'), id: col('id', '#'), name: col('task', 'name', 'title', 'task name'), start: col('start', 'start date', 'begin'),
         end: col('end', 'end date', 'finish', 'due', 'due date', 'last day'), days: col('days', 'duration'), who: col('who', 'assignee', 'owner', 'resource'),
-        progress: col('done %', 'done', 'progress', '% complete', '%'), color: col('color', 'colour'), deps: col('depends on', 'dependencies', 'deps', 'predecessors', 'after'),
+        progress: col('done %', 'done', 'progress', '% complete', '%'), color: col('color', 'colour'), deps: col('depends on', 'dependencies', 'deps', 'predecessors', 'after'), row: col('row'),
       };
-      if (c.name < 0) throw new Error('The first row needs a "Task" column. Others: Project, ID, Start, End, Days, Who, Done %, Color, Depends on.');
+      if (c.name < 0) throw new Error('The first row needs a "Task" column. Others: Project, ID, Start, End, Days, Who, Done %, Color, Depends on, Row.');
       if (!rows.length) throw new Error('There are no tasks in that file.');
       const groups = new Map();
       for (const r of rows) {
@@ -1516,13 +1617,16 @@
           progress: clamp(Math.round(parseFloat(get('progress'))) || 0, 0, 100),
           color: COLORS[get('color').toLowerCase()] ? get('color').toLowerCase() : colors[i % colors.length], deps: [],
         };
-        return { t, end: end !== null && end >= start ? end : null, key: get('id') || String(i + 1), deps: get('deps') };
+        return { t, end: end !== null && end >= start ? end : null, key: get('id') || String(i + 1), deps: get('deps'), row: get('row') };
       });
-      for (const { t, end } of raw) {
+      const L = [], byRow = new Map(); // tasks with the same Row share one
+      for (const { t, end, row } of raw) {
         // The end date wins over the days, which may have been counted with weekends
         if (end === null) t.days ||= 1; else setRange(t, t.start, end + 1);
-        p.tasks.push(t);
+        if (row && byRow.has(row)) byRow.get(row).push(t);
+        else { L.push([t]); if (row) byRow.set(row, L.at(-1)); }
       }
+      setLanes(p, L);
       const find = (k) => raw.find((r) => r.key === k) || raw.find((r) => r.t.name.toLowerCase() === k.toLowerCase());
       for (const r of raw) {
         if (!r.deps) continue;
@@ -1534,9 +1638,9 @@
           else if (!r.t.deps.includes(d.id)) r.t.deps.push(d.id);
         }
       }
-      const starts = p.tasks.map((t) => t.start);
+      const starts = new Map(p.tasks.map((t) => [t, t.start]));
       normalize(p);
-      const pushed = p.tasks.filter((t, i) => t.start !== starts[i]).length;
+      const pushed = p.tasks.filter((t) => t.start !== starts.get(t)).length;
       if (noDate) notes.push(`${noDate} unreadable start date${noDate > 1 ? 's' : ''} set to today`);
       if (badDeps) notes.push(`${badDeps} unknown or looping dependenc${badDeps > 1 ? 'ies' : 'y'} left out`);
       if (pushed) notes.push(`${pushed} task${pushed > 1 ? 's' : ''} moved later, to not finish before what they depend on`);

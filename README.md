@@ -13,6 +13,7 @@ Drag-and-drop Gantt chart in a single HTML file.
 ## Features
 - **Create a task:** drag across empty space, double-click, or use the **+** button next to the project's name.
 - **Move, reorder, resize:** drag a bar sideways, up or down, or by the **◂|▸** handles next to it.
+- **Several tasks in a row:** drag a bar onto free space in another row, or draw a new task there. Drop it between two rows for a row of its own. Tasks that would overlap move to a new row below.
 - **Connect tasks:** drag from the **○** next to a bar to another bar. Connections that would make a loop are refused.
 - **Remove a connection:** click the arrow, then its ✕ or press Delete.
 - **Edit:** click a bar to change its name, dates, person, % done, color and dependencies.
@@ -46,6 +47,7 @@ ID,Task,Start,End,Days,Who,Done %,Color,Depends on
 - `End` is the last day of the task. Give either `End` or `Days`; if both are there, `End` is used.
 - `Depends on` lists IDs separated by spaces, or task names separated by semicolons.
 - Dates like `12/14/2026` are read month first.
+- Tasks of a project with the same `Row` share a row. The column is optional, and only saved if some do.
 - Colors: blue, green, red, amber, yellow, purple, gray.
 
 ## License
