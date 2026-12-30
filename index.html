@@ -53,7 +53,7 @@
     .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.5rem; }
     .bar .gap { flex: 1; }
     #proj { position: relative; display: flex; align-items: center; gap: 6px; min-width: 0; margin-right: 0.5rem; }
-    #projBtn, #share, #full:not([hidden]) { display: grid; place-content: center; width: 34px; height: 34px; padding: 0; }
+    #projBtn, #share, #todoBtn, #full:not([hidden]) { display: grid; place-content: center; width: 34px; height: 34px; padding: 0; }
     #projBtn[aria-expanded="true"] { background: #e5e7eb; }
     #menu {
       position: absolute;
@@ -113,16 +113,18 @@
     .picks small { grid-column: 2; }
     #todo { width: 100vw; max-width: none; height: 100vh; height: 100dvh; max-height: none; border: none; border-radius: 0; padding: 0; } /* the whole view */
     #todo[open] { display: flex; flex-direction: column; }
-    #todo .top { display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.6rem; }
-    #todo .sub { display: flex; align-items: center; gap: 10px; padding: 0.45rem 0.6rem; background: #d5d9e0; border-top: 2px solid #8b929c; font-size: 1.05rem; font-weight: 700; } /* like a project's header in the calendar, but as high as the items */
+    #todo .top { display: flex; align-items: center; gap: 10px; padding: 0.45rem 0.6rem 0.45rem 28px; /* the + is over the ✓ */ background: #d5d9e0; border-bottom: 1px solid #8b929c; }
     #todo #tAdd { width: 30px; height: 30px; border-radius: 4px; }
-    #tTitle { flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+    #tTitle { flex: 1; margin: 0; }
+    #tList .move { width: 26px; margin-right: -0.3rem; border: none; background: none; cursor: grab; touch-action: none; }
+    #tList .moving { box-shadow: 0 0 8px rgba(0,0,0,0.35); z-index: 1; }
+    #tList .moving .move { cursor: grabbing; }
     #tClose { flex: none; display: grid; place-content: center; width: 34px; height: 34px; padding: 0; }
     #tList { flex: 1; min-height: 0; overflow: auto; list-style: none; }
-    #tList li { position: relative; display: flex; align-items: center; gap: 0.3rem; padding: 0.2rem 0.6rem; border-bottom: 1px solid #d9dce1; } /* the lines of the calendar */
+    #tList li { position: relative; display: flex; align-items: center; gap: 0.3rem; padding: 0.2rem 0.6rem 0.2rem 2px; border-bottom: 1px solid #d9dce1; } /* the lines of the calendar */
     #tList li:nth-child(even) { background-color: #f3f5f8; }
-    #tList li.done { background-color: #dcfce7; }
-    #tList li.done:nth-child(even) { background-color: #c6f6d5; }
+    #tList li.done { background-color: #dffbe2; }
+    #tList li.done:nth-child(even) { background-color: #cbf5ce; }
     #tList li.missed { background-color: #fee2e2; }
     #tList li.missed:nth-child(even) { background-color: #fdd0d0; }
     #tList li:is(.done, .missed)::after { content: ''; position: absolute; left: 5px; right: 5px; top: calc(50% + 1px); height: 1px; background: #7b818c; pointer-events: none; } /* crossed out, all along the row, over the buttons too */
@@ -169,8 +171,8 @@
     .lrow.head { height: var(--prow); padding-top: 2px; gap: 7px; background: #d5d9e0; pointer-events: auto; }
     .lrow.head { box-shadow: inset 0 2px #8b929c, inset 0 -1px #d9dce1; } /* a line above each project, as in the calendar */
     .lrow.head .name { border: none; background: none; padding: 0.1rem 0; font-weight: 700; }
-    .lrow :is(.addTo, .todo), #tAdd { flex: none; width: 21px; height: 21px; padding: 0; color: white; background: #4b5563; border-color: #4b5563; border-radius: 3px; display: grid; place-content: center; }
-    .lrow :is(.addTo, .todo):hover, #tAdd:hover { background: #1f2937; border-color: #1f2937; }
+    .lrow .addTo, #tAdd { flex: none; width: 21px; height: 21px; padding: 0; color: white; background: #4b5563; border-color: #4b5563; border-radius: 3px; display: grid; place-content: center; }
+    .lrow .addTo:hover, #tAdd:hover { background: #1f2937; border-color: #1f2937; }
     .lrow .hide { flex: none; border: none; background: none; color: #4b5563; padding: 4px 6px; }
     .lrow .hide:hover { color: #111827; }
     @media (hover: hover) { .lrow:not(:hover, :focus-within) .hide { opacity: 0; } } /* always there on touch screens */
@@ -270,6 +272,7 @@
       .bar button { padding-inline: 0.45rem; }
       #proj { gap: 4px; margin-right: 0; }
     }
+    @media (max-width: 340px) { #todo .top { gap: 5px; padding-inline: 5px; } #tUp { padding-inline: 0.3rem; } }
     @media (max-width: 375px) { .bar button { padding-inline: 0.3rem; } #proj button, #full:not([hidden]) { width: 29px; } #proj { gap: 3px; } #menu button { width: 100%; } }
     @media (max-height: 500px) { /* a phone held sideways: the toolbar slides away until scrolled back to the top */
       .bar { transition: margin-top 0.2s, visibility 0.2s; }
@@ -283,6 +286,7 @@
     <div id="proj">
       <button id="projBtn" aria-expanded="false" aria-controls="menu" title="Menu" aria-label="Menu"><svg width="16" height="14" aria-hidden="true"><path d="M0 2H16M0 7H16M0 12H16" stroke="currentColor" stroke-width="2"/></svg></button>
       <button id="share" title="Share: copies a link with the projects in it" aria-label="Share"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5.5 7L10.5 4M5.5 9L10.5 12"/><circle cx="3.5" cy="8" r="2"/><circle cx="12.5" cy="3" r="2"/><circle cx="12.5" cy="13" r="2"/></svg></button>
+      <button id="todoBtn" title="To Do list" aria-label="To Do list"><svg width="17" height="17" viewBox="0 0 13 13" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M0.5 3L2.5 5L5.5 1M7.5 3.5H13M0.5 9.5L2.5 11.5L5.5 7.5M7.5 10H13"/></svg></button>
       <div id="menu" hidden>
         <button id="projNew">New project…</button>
         <button id="csvIn" title="Adds the projects in the file, or updates the ones you have">Open CSV…</button>
@@ -344,14 +348,12 @@
       </div>
     </form>
   </dialog>
-  <dialog id="todo" aria-labelledby="tTitle tSub">
+  <dialog id="todo" aria-labelledby="tTitle">
     <div class="top">
-      <h2 id="tTitle" tabindex="-1" autofocus></h2>
-      <button id="tClose" title="Close" aria-label="Close"><svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 2L12 12M12 2L2 12"/></svg></button>
-    </div>
-    <div class="sub">
       <button id="tAdd" title="Add an item" aria-label="Add an item"><svg width="16" height="16" viewBox="0 0 11 11" aria-hidden="true"><path d="M5.5 0V11M0 5.5H11" stroke="currentColor" stroke-width="2.5"/></svg></button>
-      <span id="tSub">To Do</span>
+      <h2 id="tTitle" tabindex="-1" autofocus>To Do</h2>
+      <button id="tUp" title="Moves the items without a ✓ or ✕ to the top">Move up unfinished</button>
+      <button id="tClose" title="Close" aria-label="Close"><svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 2L12 12M12 2L2 12"/></svg></button>
     </div>
     <ul id="tList"></ul>
   </dialog>
@@ -456,16 +458,22 @@
       if (p.skip === false || p.auto === false) normalize(p);
       delete p.skip;
       delete p.auto;
-      // To Do lists used to be one per day
-      if (p.todos && !Array.isArray(p.todos)) p.todos = Object.keys(p.todos).sort().flatMap((day) => p.todos[day]);
+    }
+    // There used to be a To Do list in each project, and before that one per day
+    function mergeTodos(s) {
+      s.todos ||= [];
+      for (const p of s.projects) {
+        if (p.todos) s.todos.push(...(Array.isArray(p.todos) ? p.todos : Object.keys(p.todos).sort().flatMap((day) => p.todos[day])));
+        delete p.todos;
+      }
     }
     function load() {
       try {
         const s = JSON.parse(localStorage.getItem(KEY));
-        if (s && Array.isArray(s.projects) && s.projects.length) { s.projects.forEach(upgrade); return s; }
+        if (s && Array.isArray(s.projects) && s.projects.length) { s.projects.forEach(upgrade); mergeTodos(s); return s; }
       } catch { /* unreadable or blocked storage: start fresh */ }
       const p = demo();
-      return { cur: p.id, projects: [p] };
+      return { cur: p.id, projects: [p], todos: [] };
     }
 
     let store, saved;
@@ -757,7 +765,6 @@
           <div class="lrow head" data-project="${esc(p.id)}">
             <button class="name" title="Project: click to rename, download as CSV or delete"></button>
             <button class="addTo" title="Add a task to this project" aria-label="Add a task to this project"><svg width="11" height="11" aria-hidden="true"><path d="M5.5 0V11M0 5.5H11" stroke="currentColor" stroke-width="3"/></svg></button>
-            <button class="todo" title="To Do list" aria-label="To Do list"><svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M0.5 3L2.5 5L5.5 1M7.5 3.5H13M0.5 9.5L2.5 11.5L5.5 7.5M7.5 10H13"/></svg></button>
             <button class="hide" title="Hide this project" aria-label="Hide this project"><svg width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M1 7Q9 -3.5 17 7Q9 17.5 1 7Z"/><circle cx="9" cy="7" r="2.5" fill="currentColor" stroke="none"/></svg></button>
           </div>` : `
           <div class="lrow" data-id="${esc(t.id)}"><button class="name"></button></div>`)).join('');
@@ -1154,7 +1161,6 @@
         closePop();
         if (!b) renderMarks();
         else if (b.matches('.addTo')) { activate(p); addTask(snap(today()), 3); }
-        else if (b.matches('.todo')) openTodo(p);
         else if (b.matches('.hide')) show(p, false);
         else editProject(p);
         return;
@@ -1578,27 +1584,29 @@
     $('dDel').onclick = () => { $('dlg').close(); deleteProject(editing); };
     $('dCsv').onclick = () => { $('dlg').close(); saveCsv([editing]); };
 
-    // ---------- To Do lists ----------
-    // A project's todos: the items of its To Do list, if it has any. Their mark: done, missed, or none yet
-    let todoOf = null; // the id of the project, as another tab may replace the project itself
-    const todoProject = () => store.projects.find((p) => p.id === todoOf);
-    const todoItems = () => todoProject().todos || [];
+    // ---------- To Do list ----------
+    // One for all projects: store.todos. The mark of an item: done, missed, or none yet
     const MARKS = { done: ['Done', 'M2 7.5L5.5 11L12 3.5'], missed: ['Not done', 'M3 3L11 11M11 3L3 11'] };
-    function openTodo(p) {
+    $('todoBtn').onclick = () => {
+      closeMenu();
+      closePop();
       renderMarks();
-      todoOf = p.id;
       renderTodo();
       $('todo').showModal();
-    }
+    };
+    let todoDrag = null; // the row being dragged, the pointer and where it is
+    function syncUp() { $('tUp').disabled = !store.todos.some((o, i) => !o.mark && store.todos[i - 1]?.mark); }
     function renderTodo() {
-      $('tTitle').textContent = todoProject().name || 'Untitled';
-      $('tList').innerHTML = todoItems().map((o) => `<li class="${o.mark ? esc(o.mark) : ''}">
+      todoDrag = null;
+      syncUp();
+      $('tList').innerHTML = store.todos.map((o) => `<li class="${o.mark ? esc(o.mark) : ''}">
+        <button type="button" class="move" title="Drag to reorder, or press ↑ or ↓" aria-label="Reorder this item"><svg width="10" height="16" fill="currentColor" aria-hidden="true"><path d="M1 1H4V4H1ZM6 1H9V4H6ZM1 6.5H4V9.5H1ZM6 6.5H9V9.5H6ZM1 12H4V15H1ZM6 12H9V15H6Z"/></svg></button>
         ${Object.entries(MARKS).map(([k, [tip, d]]) => `<button type="button" data-mark="${k}" title="${tip}" aria-label="${tip}" aria-pressed="${o.mark === k}"><svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="${d}"/></svg></button>`).join('')}
         <input value="${esc(o.text)}" aria-label="Item" autocomplete="off">
         <button type="button" class="del" title="Remove this item" aria-label="Remove this item"><svg width="18" height="18" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M1 3.5H13M5 3.5V1.5H9V3.5M2.5 3.5L3.5 13H10.5L11.5 3.5M5.5 6V10.5M8.5 6V10.5"/></svg></button></li>`).join('');
     }
     $('tAdd').onclick = () => { // with a name to type over
-      (todoProject().todos ||= []).push({ text: 'New item' });
+      store.todos.push({ text: 'New item' });
       commit();
       renderTodo();
       const row = $('tList').lastElementChild;
@@ -1607,10 +1615,10 @@
     };
     const itemNo = (e) => [...$('tList').children].indexOf(e.target.closest('li'));
     $('tList').onclick = (e) => {
-      const b = e.target.closest('button'), i = itemNo(e), o = todoItems()[i];
-      if (!b || !o) return;
+      const b = e.target.closest('button'), i = itemNo(e), o = store.todos[i];
+      if (!b || !o || b.matches('.move')) return;
       const { mark } = b.dataset;
-      if (!mark) todoItems().splice(i, 1);
+      if (!mark) store.todos.splice(i, 1);
       else if (o.mark === mark) delete o.mark; // pressed again: neither
       else o.mark = mark;
       commit();
@@ -1618,18 +1626,69 @@
       if (mark) $('tList').children[i].querySelector(`[data-mark="${mark}"]`).focus(); // the list was redrawn
       else $('tAdd').focus();
     };
-    $('tList').oninput = (e) => { const text = e.target.value.trim(); if (text) todoItems()[itemNo(e)].text = text; };
+    $('tList').oninput = (e) => { const text = e.target.value.trim(); if (text) store.todos[itemNo(e)].text = text; };
     let textWas = '';
     $('tList').addEventListener('focusin', (e) => { if (e.target.matches('input')) textWas = e.target.value; });
     $('tList').onchange = (e) => {
-      const o = todoItems()[itemNo(e)];
+      const o = store.todos[itemNo(e)];
       if (!e.target.value.trim()) o.text = textWas; // left empty: the old text is back
       e.target.value = o.text;
       commit();
     };
-    $('tList').onkeydown = (e) => { if (e.key === 'Enter' && e.target.matches('input')) { e.preventDefault(); $('tAdd').focus(); } }; // Enter again adds the next one
+    // Moves the neighbor to the other side of a row, rather than the row: that would lose the focus and the pointer
+    function stepTodo(li, dir) {
+      const i = [...$('tList').children].indexOf(li), other = dir < 0 ? li.previousElementSibling : li.nextElementSibling;
+      if (!other) return;
+      if (dir < 0) li.after(other); else li.before(other);
+      store.todos.splice(i + dir, 0, ...store.todos.splice(i, 1));
+      syncUp();
+    }
+    $('tList').onkeydown = (e) => {
+      if (e.key === 'Enter' && e.target.matches('input')) { e.preventDefault(); $('tAdd').focus(); } // Enter again adds the next one
+      const dir = { ArrowUp: -1, ArrowDown: 1 }[e.key], li = e.target.closest('li');
+      if (!dir || !e.target.matches('.move') || todoDrag) return;
+      e.preventDefault();
+      stepTodo(li, dir);
+      li.scrollIntoView({ block: 'nearest' });
+      commit();
+    };
+    $('tList').addEventListener('pointerdown', (e) => {
+      const b = e.target.closest('.move');
+      if (!b || e.button || todoDrag) return;
+      b.setPointerCapture(e.pointerId);
+      todoDrag = { li: b.closest('li'), pointer: e.pointerId, y: e.clientY };
+      todoDrag.li.classList.add('moving');
+      requestAnimationFrame(dragTodo);
+    });
+    $('tList').addEventListener('pointermove', (e) => { if (e.pointerId === todoDrag?.pointer) todoDrag.y = e.clientY; });
+    function placeTodo() { // until the pointer is no longer past the middle of the next row
+      const { li, y } = todoDrag, mid = (el) => { const r = el.getBoundingClientRect(); return r.top + r.height / 2; };
+      while (li.previousElementSibling && y < mid(li.previousElementSibling)) stepTodo(li, -1);
+      while (li.nextElementSibling && y > mid(li.nextElementSibling)) stepTodo(li, 1);
+    }
+    function dragTodo() { // each frame, as the list scrolls while the pointer is held near its edge
+      if (!todoDrag) return;
+      const { y } = todoDrag, r = $('tList').getBoundingClientRect(), m = 30;
+      $('tList').scrollTop += y < r.top + m ? Math.max(-14, (y - r.top - m) / 3) : y > r.bottom - m ? Math.min(14, (y - r.bottom + m) / 3) : 0;
+      placeTodo();
+      requestAnimationFrame(dragTodo);
+    }
+    function dropTodo(e) {
+      if (e.pointerId !== todoDrag?.pointer) return;
+      if (e.type === 'pointerup') { todoDrag.y = e.clientY; placeTodo(); }
+      todoDrag.li.classList.remove('moving');
+      todoDrag = null;
+      commit();
+    }
+    for (const type of ['pointerup', 'pointercancel']) $('tList').addEventListener(type, dropTodo);
+    $('tUp').onclick = () => { // both parts stay in their order
+      store.todos.sort((a, b) => !!a.mark - !!b.mark);
+      commit();
+      renderTodo();
+      $('tList').scrollTop = 0;
+    };
     $('tClose').onclick = () => $('todo').close();
-    $('todo').onclose = commit; // with Esc, a text may be half-typed
+    $('todo').onclose = () => { todoDrag = null; commit(); }; // with Esc, a text may be half-typed
 
     // ---------- CSV ----------
     // What each project is called in a file: two of the same name are told apart by a number
@@ -1819,7 +1878,7 @@
         for (const o of all) if (o.old) o.old = store.projects.find((p) => p.id === o.old.id) || o.old; // another tab may have changed them meanwhile
         for (const o of updated) o.old.tasks = o.p.tasks;
         // An empty one, made when the last project was deleted, has done its job
-        store.projects = store.projects.filter((p) => p.tasks.length || p.todos?.length || p.name !== 'New project' || all.some((o) => o.old === p));
+        store.projects = store.projects.filter((p) => p.tasks.length || p.name !== 'New project' || all.some((o) => o.old === p));
         addProjects(all.map((o) => o.old || o.p));
         const kept = changed.filter((o) => !updated.includes(o));
         const said = [['Added', of('new')], ['Updated', updated], ['Not updated:', kept], ['Already here, unchanged:', of('same')]].filter(([, os]) => os.length).map(([what, os]) => `${what} ${list(os)}`);
@@ -1925,7 +1984,7 @@
       if (s.projects.some((p) => p.id === mine)) { s.cur = mine; s.shown = view; } // what is shown is up to each tab
       useStore(s);
       saved = JSON.stringify(store);
-      if ($('todo').open) { if (todoProject()) renderTodo(); else $('todo').close(); }
+      if ($('todo').open) renderTodo();
       if (P.id === mine) render(); else openView();
     });
 
