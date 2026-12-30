@@ -23,7 +23,7 @@ Drag-and-drop Gantt chart in a single HTML file.
 - **Weekends are skipped** in the middle of a task. A task can still start or end on a weekend, or be all on one: those days count.
 - **Several projects:** open one, or check several in the project menu to see them together on one calendar, or hide them all.
 - **New project:** start empty or with a copy of another project, moved to a new first day.
-- **Checklist:** the button next to a project's **+** opens its checklist. Mark each item with a green ✓ if it is done, or a red ✕ if it is not: both cross it out. Press the mark again to clear it.
+- **To Do list:** the button next to a project's **+** opens its To Do list. Mark each item with a green ✓ if it is done, or a red ✕ if it is not: both cross it out. Press the mark again to clear it.
 - **Zoom** by days, weeks or months, or anywhere in between: Ctrl + mouse wheel, or pinch on a touch screen or touchpad.
 - **Taller or shorter rows:** Ctrl + Shift + mouse wheel, or pinch with one finger above the other.
 - **Keyboard**, with a task selected: ← → moves it, Shift+← → changes its length, Delete removes it.
@@ -31,7 +31,7 @@ Drag-and-drop Gantt chart in a single HTML file.
 ## Saving
 Projects are saved in the browser's local storage, so clearing the site data deletes them. Use **Download CSV**, in the ☰ menu, which saves all ticked projects in one file, for backups or to move a project to another computer.
 
-Checklists are saved in the browser too, but they are not in the CSV or in shared links.
+To Do lists are saved in the browser too, but they are not in the CSV or in shared links.
 
 **View as SVG**, in the same menu, opens the calendar as a picture in a new tab, to look at, print or save: all of the ticked projects, at the current zoom.
 
